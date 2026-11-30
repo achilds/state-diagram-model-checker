@@ -1,0 +1,87 @@
+State Diagram Verifier
+Copyright (c) 2026 Adam Childs
+
+The code in this repository, except for the third-party components listed
+below, is licensed under the MIT License. See LICENSE.
+
+This project includes or runs the following third-party components. Each
+component remains under its own license, which is reproduced or referenced
+below. Copies of the bundled files are in the vendor/ directory.
+
+
+1. Spin (vendor/spin-src/, vendor/spin.wasm)
+   Copyright (C) 2016-2020, Gerard J. Holzmann. Spin source distribution
+   copyright (c) 1989-2019 Gerard J. Holzmann.
+   Upstream: https://spinroot.com/spin/ and https://github.com/nimble-code/Spin
+   License: BSD 3-Clause
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions
+   are met:
+
+   1. Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
+
+   2. Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+
+   3. Neither the name of the copyright holder nor the names of its contributors
+      may be used to endorse or promote products derived from this software
+      without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+   ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+   LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+   POSSIBILITY OF SUCH DAMAGE.
+
+   Spin's full license files: vendor/spin-src/LICENSE and
+   vendor/spin-src/Src/LICENSE.
+
+
+2. Mermaid (vendor/mermaid/)
+   Copyright (c) 2014-2022 Knut Sveidqvist
+   Upstream: https://github.com/mermaid-js/mermaid
+   License: MIT
+   Full license: vendor/mermaid/LICENSE
+
+
+3. D2 (vendor/d2/index.js)
+   Copyright 2022 Terrastruct Inc.
+   Upstream: https://github.com/d2lang/d2
+   License: Mozilla Public License 2.0 (MPL-2.0)
+   Full text: https://www.mozilla.org/MPL/2.0/ (also LICENSE.txt in the upstream repo)
+   Source code for the MPL-covered files: https://github.com/d2lang/d2
+
+
+4. Clang / LLD (vendor/clang/, via the @yowasp/clang package)
+   Copyright (c) the LLVM Project contributors.
+   Upstream: https://llvm.org/ and https://github.com/llvm/llvm-project
+   License: Apache License 2.0 with LLVM Exceptions
+   Full text: vendor/clang/LICENSE.txt (from LLVM 14.0.0; the Apache 2.0 with
+   LLVM Exceptions terms are the same in later LLVM releases)
+
+
+5. @yowasp/runtime (bundled in vendor/clang/bundle.js)
+   Copyright (C) Catherine <whitequark@whitequark.org>
+   Upstream: https://github.com/YoWASP/runtime-py
+   License: ISC
+
+   Permission to use, copy, modify, and/or distribute this software for any
+   purpose with or without fee is hereby granted, provided that the above
+   copyright notice and this permission notice appear in all copies.
+
+   THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+   WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+   MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+   ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+   WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+   ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+   OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
