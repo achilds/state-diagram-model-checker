@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>State Diagram Verifier</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1l7 7-7 7-7-7z%27 fill=%27none%27 stroke=%27%233b5bdb%27 stroke-width=%272%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">◇</span>
+    <h1>State Diagram Verifier</h1>
+    <span class="tagline">D2, Mermaid and PlantUML state diagrams verified by Spin, in your browser</span>
+  </div>
+  <div class="topbar-actions">
+    <nav class="guide-links" aria-label="Language guides">Guides:
+      <a href="docs/d2.html" target="_blank" rel="noopener">D2</a>
+      <a href="docs/mermaid.html" target="_blank" rel="noopener">Mermaid</a>
+      <a href="docs/plantuml.html" target="_blank" rel="noopener">PlantUML</a>
+      <a href="about.html">About</a>
+    </nav>
+    <label class="example-picker">Example
+      <select id="example">
+        <option value="">Load…</option>
+      </select>
+    </label>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="pane pane-source" aria-label="Source">
+    <div class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="d2">Diagram source</button>
+      <button role="tab" class="tab" data-tab="promela">Promela</button>
+      <button role="tab" class="tab" data-tab="log">Spin output</button>
+    </div>
+    <div class="tabpanel active" data-panel="d2">
+      <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Diagram source (D2, Mermaid or PlantUML)"></textarea>
+      <ul id="issues" class="issues"></ul>
+    </div>
+    <div class="tabpanel" data-panel="promela">
+      <p class="panel-note">The Promela model generated from the diagram. This is what Spin checks.</p>
+      <pre id="promela" class="code"></pre>
+    </div>
+    <div class="tabpanel" data-panel="log">
+      <p class="panel-note">Every Spin and verifier command from the last run, with its raw output.</p>
+      <div id="log" class="log"></div>
+    </div>
+  </section>
+
+  <section class="pane pane-diagram" aria-label="Diagram">
+    <div class="diagram-toolbar">
+      <span id="lang" class="lang-tag" title="Detected diagram language"></span>
+      <span id="diagram-status" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="clear-trace" class="btn small" hidden>Clear highlight</button>
+      <button id="fit" class="btn small" title="Fit diagram to view">Fit</button>
+    </div>
+    <div id="viewport" class="viewport">
+      <div id="canvas" class="canvas"></div>
+      <div id="diagram-message" class="diagram-message" hidden></div>
+    </div>
+    <div class="legend">
+      <span><i class="swatch sw-initial"></i>initial</span>
+      <span><i class="swatch sw-final"></i>final</span>
+      <span><i class="swatch sw-dead"></i>deadlock</span>
+      <span><i class="swatch sw-unreach"></i>unreachable</span>
+      <span><i class="swatch sw-trace"></i>counterexample</span>
+    </div>
+  </section>
+
+  <aside class="pane pane-checks" aria-label="Verification">
+    <div class="verify-box">
+      <button id="verify" class="btn primary">Verify</button>
+      <div id="run-status" class="run-status muted">Ctrl+Enter to run</div>
+      <div id="progress" class="progress" hidden><div id="progress-bar"></div></div>
+    </div>
+
+    <h2>Checks</h2>
+    <div id="checks" class="checks"></div>
+
+    <h2>Add a property <span class="muted">(LTL)</span></h2>
+    <form id="add-prop" class="add-prop">
+      <div class="row">
+        <select id="tpl" aria-label="Property template"></select>
+      </div>
+      <div class="row two">
+        <select id="tplA" aria-label="State A"></select>
+        <select id="tplB" aria-label="State B"></select>
+      </div>
+      <input id="prop-name" type="text" placeholder="name (optional)" aria-label="Property name" pattern="[A-Za-z_][A-Za-z0-9_]*">
+      <input id="prop-formula" type="text" class="mono" placeholder="[] (A -> <> B)" aria-label="LTL formula" required>
+      <div class="row">
+        <button class="btn" type="submit">Add property</button>
+        <details class="help">
+          <summary>Syntax</summary>
+          <p>Use state names as propositions (quote names with spaces: <code>"my state"</code>).</p>
+          <p><code>[]</code> always · <code>&lt;&gt;</code> eventually · <code>U</code> until · <code>W</code> weak until · <code>V</code> release · <code>!</code> <code>&amp;&amp;</code> <code>||</code> <code>-&gt;</code> <code>&lt;-&gt;</code></p>
+          <p>Properties are stored in the source as comments: <code># @ltl name: formula</code> in D2, <code>%% @ltl name: formula</code> in Mermaid, <code>' @ltl name: formula</code> in PlantUML.</p>
+          <p>In Mermaid, a composite state's name stands for "in any state inside it".</p>
+        </details>
+      </div>
+    </form>
+
+    <h2>States <span id="state-count" class="muted"></span></h2>
+    <p id="initial-note" class="panel-note"></p>
+    <p id="vars-note" class="panel-note"></p>
+    <ul id="states" class="states"></ul>
+  </aside>
+</main>
+
+<footer class="footer-banner">
+  Verification powered by <a href="https://spinroot.com/spin/whatispin.html" target="_blank" rel="noopener">Spin</a> (BSD 3-Clause, Copyright &copy; 2016&ndash;2020 Gerard J. Holzmann) &middot; <a href="docs/licenses.html" target="_blank" rel="noopener">License &amp; Notices</a>
+</footer>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D2 State Diagrams Guide</title>
+<meta name="description" content="How the State Diagram Verifier reads D2: what is supported, what is not, workarounds, and the conventions it adds.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1l7 7-7 7-7-7z%27 fill=%27none%27 stroke=%27%233b5bdb%27 stroke-width=%272%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="logo" aria-hidden="true">◇</span>State Diagram Verifier</a>
+  <nav class="langs" aria-label="Language guides">
+    <a href="d2.html" aria-current="page">D2</a>
+    <a href="mermaid.html">Mermaid</a>
+    <a href="plantuml.html">PlantUML</a>
+  </nav>
+  <span class="spacer"></span>
+  <a class="btn-link" href="../index.html">Open the checker</a>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav>
+<article>
+<h1>State diagrams in D2</h1>
+<p class="lede">D2 is a general diagram language. It has boxes and arrows but no state-machine meaning of its own, so the checker adds a few conventions, written as comments so your file stays plain D2.</p>
+<p>Every example has an <strong>Open in checker</strong> button. It loads the example into the checker, replacing what is in its editor, so you can press Verify and see the result for yourself.</p>
+
+<h2 id="refresher" data-short="Refresher">A five-minute refresher</h2>
+<p>A state machine is always in exactly one <strong>state</strong>. It moves between states along <strong>transitions</strong>. A transition can have up to three parts, written <code>event [guard] / action</code>:</p>
+<ul>
+  <li><strong>Event</strong>: what triggers the move, such as <code>coin</code>.</li>
+  <li><strong>Guard</strong>: a condition that must be true for the move to happen, such as <code>[tries &lt; 3]</code>.</li>
+  <li><strong>Action</strong>: what happens during the move, such as <code>/ tries++</code>.</li>
+</ul>
+<p>Every part is optional. The machine starts in an <strong>initial state</strong>, and a <strong>final state</strong> is a place where it is allowed to stop.</p>
+<p>Larger designs add three more ideas:</p>
+<ul>
+  <li><strong>Composite states</strong> are states that contain a smaller machine.</li>
+  <li><strong>Concurrent regions</strong> are parts of the machine that run side by side.</li>
+  <li><strong>Choice points</strong> pick a path based on a guard.</li>
+</ul>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Idea</th><th>How you write it in D2 for the checker</th><th>Support</th></tr></thead>
+<tbody>
+<tr><td>State</td><td>Any shape that has a connection: <code>Locked</code></td><td class="yes">Yes</td></tr>
+<tr><td>Transition</td><td><code>Locked -&gt; Unlocked: coin</code></td><td class="yes">Yes</td></tr>
+<tr><td>Initial state</td><td><code># @initial: Locked</code> (D2 has no start dot)</td><td class="yes">Yes, by comment</td></tr>
+<tr><td>Final state</td><td><code># @final: Done</code></td><td class="yes">Yes, by comment</td></tr>
+<tr><td>Guard and action</td><td><code>A -&gt; B: "coin [n &lt; 3] / n++"</code> with <code># @var n: 0..3</code></td><td class="yes">Yes, label must be quoted</td></tr>
+<tr><td>Choice point</td><td>An ordinary state with guarded transitions out</td><td class="yes">Yes</td></tr>
+<tr><td>Composite state</td><td>Containers group states but do not behave as composite states</td><td class="part">Partly, see <a href="#containers">Containers</a></td></tr>
+<tr><td>Concurrent regions</td><td><code># @concurrent: Car</code>, where each container inside <code>Car</code> is a region</td><td class="yes">Yes, by comment</td></tr>
+<tr><td>Fork and join bars</td><td>No D2 notation; use <code>@concurrent</code></td><td class="part">Use regions</td></tr>
+<tr><td>History, entry/exit actions, timers</td><td>None</td><td class="nope">No, see <a href="#workarounds">workarounds</a></td></tr>
+</tbody></table></div>
+
+<h2 id="first" data-short="A first diagram">A first diagram</h2>
+<figure class="ex">
+<figcaption>A turnstile</figcaption>
+<pre># A coin-operated turnstile.
+Locked -&gt; Unlocked: coin
+Unlocked -&gt; Locked: push
+Unlocked -&gt; Unlocked: coin
+
+# --- model checking ---
+# @initial: Locked
+# @ltl can_always_unlock: [] &lt;&gt; Unlocked
+# @ltl push_locks_it: [] (Unlocked -&gt; &lt;&gt; Locked)
+</pre>
+<ul class="result">
+  <li class="pass">Every state is reachable, and there are no deadlocks.</li>
+  <li class="pass"><code>can_always_unlock</code> holds.</li>
+  <li class="fail"><code>push_locks_it</code> fails. The counterexample feeds coins forever, so nobody ever pushes.</li>
+</ul>
+</figure>
+<h2 id="reading" data-short="How diagrams are read">How the checker reads a diagram</h2>
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<p><strong>A transition is a possibility, not an input.</strong> The event name on an arrow is only a label. Nothing waits for a coin to be inserted. Whenever a transition is possible, the checker assumes it may happen. It then explores every order in which things could happen, including the unluckiest ones.</p>
+</div>
+<p>This is why <code>push_locks_it</code> fails. "Coin again" is always possible, so one possible run is coin, coin, coin, forever. The checker has no notion of <em>fairness</em>, meaning "every option eventually gets its turn". To rule out a loop like this, limit it with a guard, as shown in <a href="#guards">Guards</a>.</p>
+<p>The rest of how a D2 diagram becomes a state machine:</p>
+<ul>
+  <li><strong>States</strong> are shapes that take part in at least one connection. A shape with no connections is left out, with a warning. Shapes of type <code>text</code>, <code>image</code>, <code>code</code>, <code>class</code> and <code>sql_table</code> are never states, so you can annotate freely with them.</li>
+  <li><strong>Names</strong>: refer to a state by its D2 key, not its label. In <code>idle: Waiting for a card</code>, the state is called <code>idle</code>. Keys are case-insensitive, as in D2 itself, so <code>Idle</code> and <code>idle</code> are the same state. States inside containers are named by path, such as <code>Checkout.Cart</code>.</li>
+  <li><strong>Initial state</strong>: D2 has no notation for it, so name it with <code># @initial: Locked</code>. Without that comment, the checker uses every state that no other state leads into, or the first state if there are none. Several initial states mean "start in any one of these", not "start in all of them".</li>
+  <li><strong>Final states</strong>: name them with <code># @final: Done, Cancelled</code>. Without that comment, there are none, so any state with no way out is reported as a deadlock.</li>
+  <li><strong>Final does not mean must stop.</strong> A final state may still have transitions out. It only means that stopping there is fine.</li>
+  <li><strong>Duplicate connections</strong> with the same label between the same two states count as one transition.</li>
+</ul>
+
+<h3>What gets checked</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Check</th><th>Fails when…</th></tr></thead>
+<tbody>
+<tr><td>Every state is reachable</td><td>A state can never be entered, or a transition out of a reachable state can never be taken. This is a warning, not a failure.</td></tr>
+<tr><td>No deadlocks</td><td>The machine can reach a point where nothing can move, and it is not in a final state.</td></tr>
+<tr><td>Variables stay in range</td><td>An action sets a variable outside its declared range. This check only appears once actions assign variables.</td></tr>
+<tr><td>Your properties</td><td>Some run of the machine breaks a property you wrote with <code>@ltl</code>.</td></tr>
+</tbody></table></div>
+
+<h2 id="finals" data-short="Initial and final states">Initial and final states</h2>
+<p>Without <code>@final</code>, every stopping point is a deadlock:</p>
+<div class="pair">
+<figure class="ex bad">
+<figcaption>No final state</figcaption>
+<pre>Draft -&gt; Submitted: submit
+Submitted -&gt; Approved: approve
+Submitted -&gt; Rejected: reject
+Rejected -&gt; Draft: revise
+</pre>
+<ul class="result">
+  <li class="fail">No deadlocks: stuck in Approved.</li>
+</ul>
+</figure>
+<figure class="ex good">
+<figcaption>Approved is a place to stop</figcaption>
+<pre>Draft -&gt; Submitted: submit
+Submitted -&gt; Approved: approve
+Submitted -&gt; Rejected: reject
+Rejected -&gt; Draft: revise
+
+# @initial: Draft
+# @final: Approved
+</pre>
+<ul class="result">
+  <li class="pass">No deadlocks.</li>
+</ul>
+</figure>
+</div>
+<div class="callout tip"><span class="tag">Tip</span>
+<p>Many D2 authors draw a small circle as a start marker, such as <code>start: "" {shape: circle}</code> with <code>start -&gt; Idle</code>. That works, but the circle becomes a real state, and every counterexample begins with it. <code># @initial: Idle</code> does the same job without the extra state.</p>
+</div>
+
+<h2 id="arrows" data-short="Arrows and names">Arrows, chains and names</h2>
+<figure class="ex">
+<figcaption>Every D2 connection form</figcaption>
+<pre>a -&gt; b: forward
+c &lt;- d: backward, read as d to c
+e &lt;-&gt; f: both ways, read as two transitions
+g -- h: no arrowhead, read as both ways (with a warning)
+p -&gt; q -&gt; r: chain
+</pre>
+<ul class="result">
+  <li class="info">A chain such as <code>p -&gt; q -&gt; r: label</code> makes two transitions, and both get the label.</li>
+  <li class="info"><code>&lt;-&gt;</code> and <code>--</code> make one transition in each direction with the same label.</li>
+  <li class="warn">This is a syntax sampler, not a design, so checking it finds problems:
+    <ul>
+      <li>The machine starts in <code>a</code>, <code>d</code> or <code>p</code>, the states nothing leads into.</li>
+      <li><code>e</code> to <code>h</code> are unreachable.</li>
+      <li><code>b</code>, <code>c</code> and <code>r</code> are deadlocks.</li>
+    </ul>
+  </li>
+</ul>
+</figure>
+<figure class="ex">
+<figcaption>Keys, labels and quoting</figcaption>
+<pre>idle: Waiting for a card
+reading: "Reading the chip"
+"out of service"
+
+idle -&gt; reading: card inserted
+reading -&gt; idle: card removed
+reading -&gt; "out of service": chip fault
+
+# Use keys, not labels. Quote keys that contain spaces.
+# @initial: idle
+# @final: "out of service"
+# @ltl recovers: [] (reading -&gt; &lt;&gt; (idle || "out of service"))
+</pre>
+</figure>
+
+<h2 id="guards" data-short="Guards and variables">Guards, actions and variables</h2>
+<p>Declare each variable with a comment. The declared range keeps the search finite.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Directive</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code># @var tries: 0..3</code></td><td>A whole number from 0 to 3, starting at 0</td></tr>
+<tr><td><code># @var price: 1..3 = 2</code></td><td>The same kind of variable, starting at 2</td></tr>
+<tr><td><code># @var paid: bool</code></td><td>True or false, starting false (or <code>= true</code>)</td></tr>
+<tr><td><code># @var mode: {idle, busy, off}</code></td><td>One of a list of names, starting at the first</td></tr>
+</tbody></table></div>
+<p>The parts of a label:</p>
+<ul>
+  <li><strong>Guards</strong> can use variables, list values, numbers, <code>true</code> and <code>false</code>, the operators <code>== != &lt; &lt;= &gt; &gt;=</code>, <code>&amp;&amp; || !</code> (or <code>and or not</code>), <code>+ - * / %</code>, and state names.</li>
+  <li><strong>Actions</strong> are <code>x = expr</code>, <code>x++</code>, <code>x--</code>, <code>x += n</code> and <code>x -= n</code>, separated by commas (or <code>;</code>).</li>
+</ul>
+<div class="callout no"><span class="tag">D2 needs quotes here</span>
+<p>D2 reads a <code>[</code> in an unquoted label as the start of a list, and refuses to draw the diagram. Quote every label that has a guard: <code>A -&gt; B: "coin [n &lt; 3] / n++"</code>.</p>
+</div>
+<figure class="ex">
+<figcaption>A keypad lock: three wrong codes lock it out</figcaption>
+<pre># @var tries: 0..3
+Closed -&gt; Open: "right code / tries = 0"
+Closed -&gt; Closed: "wrong code [tries &lt; 2] / tries++"
+Closed -&gt; Locked_out: "wrong code [tries == 2] / tries++"
+Open -&gt; Closed: close
+Locked_out -&gt; Closed: "admin reset / tries = 0"
+
+# @initial: Closed
+# @ltl lockout_means_three: [] (Locked_out -&gt; tries == 3)
+# @ltl open_means_reset: [] (Open -&gt; tries == 0)
+</pre>
+<ul class="result">
+  <li class="pass">All checks pass, including "Variables stay in range".</li>
+  <li class="info">Each step in a counterexample shows the value of <code>tries</code>.</li>
+</ul>
+</figure>
+
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<ul>
+  <li>A single <code>=</code> in a guard means "equals", as people usually intend: <code>[mode = busy]</code> is <code>[mode == busy]</code>.</li>
+  <li>The part after <code>/</code> is an action only if it looks like an assignment. In <code>cancel / refund</code>, the whole label is the event name.</li>
+  <li>A guard the checker cannot read, such as <code>[card valid]</code>, gives a warning and is <em>not enforced</em>. The transition is then always possible. Turn it into a variable (<code>[card_valid]</code> with <code>@var card_valid: bool</code>) to make it count.</li>
+  <li>Several actions run in the order written, all as one step.</li>
+</ul>
+</div>
+
+<h3 id="else">Choice points and <code>[else]</code></h3>
+<p>D2 has no choice shape, and none is needed. A choice is a state whose transitions out have guards. A <code>diamond</code> shape makes it look like one, but the shape doesn't change what it does. <code>[else]</code> is taken when no other transition out of the same state is possible.</p>
+<figure class="ex">
+<figcaption>Ship from stock, or put the order on backorder</figcaption>
+<pre># @var stock: 0..2 = 2
+Ordering -&gt; Check: order
+Check -&gt; Shipping: "[stock &gt; 0] / stock--"
+Check -&gt; Backordered: "[else]"
+Shipping -&gt; Ordering: delivered
+Backordered -&gt; Ordering: "restocked / stock = 2"
+Check.shape: diamond
+
+# @initial: Ordering
+# @ltl backorders_are_real: [] (Backordered -&gt; stock == 0)
+</pre>
+<ul class="result">
+  <li class="pass">All checks pass.</li>
+  <li class="info"><code>Check</code> is a real state, so it shows up as a step in counterexamples.</li>
+</ul>
+</figure>
+
+<h2 id="containers" data-short="Containers">Containers are groups, not composite states</h2>
+<p>In UML, a composite state is a state that contains a machine of its own. Entering it starts that inner machine, and a transition out of it can leave from any state inside. D2 containers do not behave this way. To the checker, a container is a drawing group, and the states inside it are ordinary states named by path.</p>
+<figure class="ex good">
+<figcaption>Connect to the states inside the container</figcaption>
+<pre>Checkout: {
+  Cart -&gt; Address: next
+  Address -&gt; Payment: next
+}
+Browsing -&gt; Checkout.Cart: start checkout
+Checkout.Payment -&gt; Done: card accepted
+Checkout.Payment -&gt; Checkout.Cart: card declined
+
+# Leaving from anywhere inside needs one arrow per state:
+Checkout.Cart -&gt; Browsing: cancel
+Checkout.Address -&gt; Browsing: cancel
+Checkout.Payment -&gt; Browsing: cancel
+
+# @initial: Browsing
+# @final: Done
+# @ltl checkout_ends: [] (Checkout.Payment -&gt; &lt;&gt; !Checkout.Payment)
+</pre>
+<ul class="result"><li class="pass">All checks pass.</li></ul>
+</figure>
+<figure class="ex bad">
+<figcaption>Pitfall: connecting to the container itself</figcaption>
+<pre>Browsing -&gt; Checkout: start checkout
+Checkout: {
+  Cart -&gt; Payment: pay
+}
+Checkout -&gt; Done: finish
+</pre>
+<ul class="result">
+  <li class="warn"><code>Checkout</code> becomes a state of its own, separate from <code>Cart</code> and <code>Payment</code>.</li>
+  <li class="warn">Nothing leads into <code>Checkout.Cart</code>, so it also counts as a starting point. The machine starts in either <code>Browsing</code> or <code>Cart</code>.</li>
+</ul>
+</figure>
+<div class="callout tip"><span class="tag">Workarounds</span>
+<ul>
+  <li><strong>Leave from anywhere inside</strong>: draw one arrow from each inner state, as in the first example above.</li>
+  <li><strong>Container names in properties</strong>: you can't use a container's name as a state in a property. Use <code>(Checkout.Cart || Checkout.Address || Checkout.Payment)</code> instead.</li>
+  <li><strong>Real composite states</strong>: if your design relies on them, the <a href="mermaid.html#composite">Mermaid</a> and <a href="plantuml.html">PlantUML</a> readers handle them, including entry at the inner start and exits from any inner state.</li>
+</ul>
+</div>
+
+<h2 id="concurrency" data-short="Concurrency">Concurrent regions with <code>@concurrent</code></h2>
+<p>D2 has no notation for "these run at the same time", so the checker adds one. <code># @concurrent: Car</code> makes every container directly inside <code>Car</code> a region, and the regions run side by side while <code>Car</code> is active. Use <code>@initial</code> to say where each region starts.</p>
+<figure class="ex">
+<figcaption>A car whose door and engine run in parallel</figcaption>
+<pre># @concurrent: Car
+# @var speed: 0..2
+Car: {
+  Door: {
+    Closed -&gt; Open: "open [speed == 0]"
+    Open -&gt; Closed: close
+  }
+  Engine: {
+    Stopped -&gt; Moving: "go [Car.Door.Closed] / speed = 1"
+    Moving -&gt; Moving: "faster [speed &lt; 2] / speed++"
+    Moving -&gt; Stopped: "stop / speed = 0"
+  }
+}
+Off -&gt; Car: start
+Car -&gt; Off: "park [Car.Engine.Stopped &amp;&amp; Car.Door.Closed]"
+
+# @initial: Off, Car.Door.Closed, Car.Engine.Stopped
+# @ltl closed_when_moving: [] (Car.Engine.Moving -&gt; Car.Door.Closed)
+</pre>
+<ul class="result">
+  <li class="pass">All checks pass.</li>
+  <li class="info">The door's guard reads a variable, and the engine's guard reads the door's state. This is how regions coordinate.</li>
+</ul>
+</figure>
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<ul>
+  <li><strong>Entering</strong> <code>Car</code> starts every region in its initial state.</li>
+  <li><strong>One region moves at a time</strong>, in any order. The checker tries every interleaving.</li>
+  <li><strong>A transition out of <code>Car</code> with an event</strong> (<code>park</code>) can happen at any time, and it stops every region.</li>
+  <li><strong>A transition out without an event</strong> waits until every region is in one of its <code>@final</code> states. That is UML's <em>completion</em> transition, and it is how a join is written in D2.</li>
+  <li><strong>State names in guards</strong> (<code>[Car.Door.Closed]</code>) are true while that state is active.</li>
+  <li><strong>An arrow from inside one region</strong> to a state outside it is rejected with an error. Go through the container (<code>Car -&gt; Off</code>) instead.</li>
+</ul>
+</div>
+
+<h2 id="workarounds" data-short="Not supported">Not supported, and what to do instead</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Feature</th><th>Workaround</th></tr></thead>
+<tbody>
+<tr><td>Entry, exit and do actions</td><td>Put the action on every transition into (or out of) the state.</td></tr>
+<tr><td>Timers (<code>after 5s</code>)</td><td>Use a plain event such as <code>timeout</code>. The checker assumes it can fire at any moment, which covers every timing. To limit how often it fires, add a counter guard.</td></tr>
+<tr><td>Sending events to other regions</td><td>Use a shared <code>bool</code> as a mailbox, as in the example below.</td></tr>
+<tr><td>History (resume where you left off)</td><td>Remember the inner state in a list variable, and guard each way back in. See the example below.</td></tr>
+<tr><td>Counters with no upper limit</td><td>Give every variable a range, and pick the smallest range that still shows the behaviour.</td></tr>
+<tr><td>Fairness ("eventually someone pushes")</td><td>Limit the loop with a counter guard, such as <code>[retries &lt; 3]</code>.</td></tr>
+<tr><td>Globs, imports, <code>layers</code>, <code>scenarios</code>, <code>steps</code></td><td>Only the root diagram is checked. Globs and imports are ignored for checking, though D2 still draws them.</td></tr>
+</tbody></table></div>
+
+<figure class="ex">
+<figcaption>Event between regions: a shared flag</figcaption>
+<pre># @concurrent: Plant
+# @var request: bool
+Plant: {
+  Panel: {
+    Idle -&gt; Asked: "press [!request] / request = true"
+    Asked -&gt; Idle: done
+  }
+  Pump: {
+    Off -&gt; On: "[request] / request = false"
+    On -&gt; Off: finished
+  }
+}
+Start -&gt; Plant: power on
+# @initial: Start, Plant.Panel.Idle, Plant.Pump.Off
+# @ltl pump_answers: [] (request -&gt; &lt;&gt; Plant.Pump.On)
+</pre>
+<ul class="result"><li class="pass">All checks pass. The pump consumes the request it was sent.</li></ul>
+</figure>
+
+<figure class="ex">
+<figcaption>History: resume the step you were on</figcaption>
+<pre># @var last: {cart, payment}
+Checkout: {
+  Cart -&gt; Payment: "next / last = payment"
+}
+Browsing -&gt; Checkout.Cart: "start / last = cart"
+Checkout.Cart -&gt; Paused: interrupted
+Checkout.Payment -&gt; Paused: interrupted
+Paused -&gt; Checkout.Cart: "resume [last == cart]"
+Paused -&gt; Checkout.Payment: "resume [last == payment]"
+Checkout.Payment -&gt; Done: paid
+
+# @initial: Browsing
+# @final: Done
+</pre>
+<ul class="result"><li class="pass">All checks pass. Resuming always returns to the step that was interrupted.</li></ul>
+</figure>
+
+<h2 id="properties" data-short="Writing properties">Writing properties</h2>
+<p>A property states something that must hold on every run. Write it in a comment, <code># @ltl name: formula</code>, or use the <em>Add a property</em> form in the checker. State names stand for "the machine is in this state", and variable comparisons can be used too.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>In words</th><th>Formula</th></tr></thead>
+<tbody>
+<tr><td>B never happens</td><td><code>[] !B</code></td></tr>
+<tr><td>Every A is eventually followed by B</td><td><code>[] (A -&gt; &lt;&gt; B)</code></td></tr>
+<tr><td>B cannot happen until A has</td><td><code>!B W A</code></td></tr>
+<tr><td>The machine always ends in Done</td><td><code>&lt;&gt; Done</code></td></tr>
+<tr><td>It keeps coming back to Idle</td><td><code>[] &lt;&gt; Idle</code></td></tr>
+<tr><td>While in A, x is zero</td><td><code>[] (A -&gt; x == 0)</code></td></tr>
+<tr><td>Two regions never do A and B at once</td><td><code>[] !(A &amp;&amp; B)</code></td></tr>
+</tbody></table></div>
+<p>The operators:</p>
+<ul>
+  <li><code>[]</code> means always, and <code>&lt;&gt;</code> means eventually.</li>
+  <li><code>U</code> is until, which requires the second part to happen eventually. <code>W</code> is weak until, which also allows it never to happen.</li>
+  <li>The words <code>always</code>, <code>eventually</code>, <code>until</code>, <code>implies</code>, <code>and</code>, <code>or</code> and <code>not</code> work too.</li>
+  <li>Avoid <code>X</code> (next). It counts the checker's internal steps, not your transitions.</li>
+</ul>
+
+<h2 id="reference" data-short="Directive reference">Directive reference</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Comment</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code># @initial: A, B</code></td><td>Where the machine starts (any one of them). In regions, also where each region starts.</td></tr>
+<tr><td><code># @final: Done, "out of service"</code></td><td>Where stopping is allowed, and where regions count as finished.</td></tr>
+<tr><td><code># @var name: 0..5 = 1</code></td><td>A variable: a range, <code>bool</code>, or <code>{a, b, c}</code>.</td></tr>
+<tr><td><code># @concurrent: Car</code></td><td>Each container directly inside <code>Car</code> is a parallel region.</td></tr>
+<tr><td><code># @ltl name: formula</code></td><td>A property to check.</td></tr>
+</tbody></table></div>
+<p>The alternative spellings <code>@start</code> and <code>@end</code> also work.</p>
+
+<footer>Guides: <a href="d2.html">D2</a> · <a href="mermaid.html">Mermaid</a> · <a href="plantuml.html">PlantUML</a> · <a href="licenses.html">Licenses</a> · <a href="../index.html">Open the checker</a></footer>
+</article>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

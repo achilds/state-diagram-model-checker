@@ -1,0 +1,157 @@
+direction: down
+
+title: {
+  label: "dev_pi (dev) — Multi-Project 5-Stage Developer Workflow & Concurrency State Machine"
+  near: top-center
+  shape: text
+}
+
+classes: {
+  hitl: {
+    shape: oval
+    style: {
+      fill: "#fff3cd"
+      stroke: "#d39e00"
+      stroke-width: 2
+      font-color: "#533f03"
+    }
+  }
+  state: {
+    shape: rectangle
+    style: {
+      fill: "#e8f4fd"
+      stroke: "#1d6fa5"
+      stroke-width: 2
+      border-radius: 8
+    }
+  }
+  gate: {
+    shape: diamond
+    style: {
+      fill: "#f8d7da"
+      stroke: "#bd2130"
+      stroke-width: 2
+    }
+  }
+  concurrent: {
+    shape: rectangle
+    style: {
+      fill: "#e2f0d9"
+      stroke: "#385723"
+      stroke-width: 2
+      stroke-dash: 4
+      border-radius: 8
+    }
+  }
+}
+
+# --- HITL Input Nodes ---
+HITL_Channel_Setup: "HITL Input: Channel Join / Config\n• Human adds @dev_pi (@dev) to Mattermost channel\n• Updates channel header/purpose/pins\n• Uploads .md/.txt/.json/.yaml spec doc\n• Grants Kaneo board or Gitea repo access" {
+  class: hitl
+}
+
+HITL_New_Ticket_Or_Comment: "HITL Input: Board / Task Trigger\n• Human creates/prioritizes 'to-do' ticket on Kaneo\n• Human assigns ticket to dev_pi\n• Human posts comment on watched Kaneo ticket\n• Human posts @dev_pi / @dev request in project channel" {
+  class: hitl
+}
+
+HITL_Slash_Cmd: "HITL Input: Slash Command\n• @dev_pi / @dev /status | /tasks | /help | /ping\n• @dev_pi / @dev /model <id> | /provider <name>\n• @dev_pi / @dev /abort | /stop | /retry" {
+  class: hitl
+}
+
+HITL_Plan_Feedback: "HITL Input: Stage 1 Plan Review\n• @adam replies in Mattermost task thread\n• OR @adam comments on Kaneo ticket:\n  - Asks questions / requests plan changes\n  - Approves plan ('Approved, proceed')" {
+  class: hitl
+}
+
+HITL_MidTurn_Input: "HITL Input: Mid-Turn Message\n• Human posts new reply in active task's\n  Mattermost thread or Kaneo comments\n  while dev_pi is actively running a turn" {
+  class: hitl
+}
+
+HITL_PR_Review: "HITL / Peer Input: Stage 4 PR Feedback\n• qa_pi posts Pre-Review Scorecard & Review\n• @adam posts Gitea PR review (REQUEST_CHANGES / COMMENT)\n• @adam posts Gitea inline/issue comment\n• @adam replies in Mattermost thread or Kaneo ticket" {
+  class: hitl
+}
+
+HITL_PR_Merge: "HITL Input: Stage 5 Merge\n• @adam merges Pull Request on Gitea\n  (pr.merged === true)" {
+  class: hitl
+}
+
+# --- Agent States ---
+Channel_Discovery: "State 0A: Channel Discovery & Access Check\n[Runs: Startup (3s), every 8s poll, or <2s on WS trigger]\n• Inspects joined MM channels (header, purpose, pins, posts, attached docs)\n• Resolves Kaneo (workspaceId, projectId) & Gitea (owner/repo)\n• Verifies Kaneo R/W & Gitea push permissions\n• Persists /workspace/.agent-mesh/dev_pi/projects-registry.json\n• Syncs /tmp/pi-watched-threads.json" {
+  class: state
+}
+
+Waiting_For_Setup_Or_Access: "State 0B: Waiting for Channel Setup or Access (HITL Gate)\n[Runs: 0 LLM tokens while waiting; re-checks on 2s WS trigger / 8s poll]\n• Posts deduplicated setup/access request in MM channel (@adam)\n• Adds channelId to pendingSetupChannelIds\n• On access granted: replies '✅ Configuration & Access Verified'" {
+  class: gate
+}
+
+Idle_Multi_Board_Poll: "State 0C: Ready — Multi-Project Monitoring Loop\n[Runs: Every 8s pollTick (2s after turn end) + real-time MM WS (<1s)]\n• 0 LLM tokens spent when no actionable event exists\n• Scans all ready boards in projects-registry.json:\n  1. Watched Kaneo ticket comments (lastSeenKaneoCommentAtByTask)\n  2. Tracked MM task threads (10s WS grace window for normal posts)\n  3. Open Gitea PR reviews/comments/merges for active tasks\n  4. Highest-priority 'to-do' ticket per ready project board" {
+  class: state
+}
+
+Deterministic_Slash_Handler: "Deterministic Slash Interception\n[Runs: <1-3s via WS input/tool_result hook or 0s in 8s pollTick]\n• 0 LLM tokens spent (except /retry prompt transform)\n• Executes /status, /model, /provider, /tasks, /help directly\n• On /abort or /stop: calls ctx.abort(), sets waitingOnPerson=true,\n  reassigns active Kaneo ticket to @adam" {
+  class: concurrent
+}
+
+Concurrent_Dispatcher: "Concurrency & Steering Router (dispatchConcurrentAgentTurn)\n[Evaluates activeTaskIds across Resident Session + SDK Pool (max 4)]\n• Same taskId already active? -> Injects mid-turn via session.steer()\n• Resident session idle? -> Runs turn on Resident Session\n• Resident busy on Task A? -> Spawns isolated SDK AgentSession for Task B\n  in its own Git worktree (/workspace/worktrees/<owner>__<repo>/<KEY>)" {
+  class: concurrent
+}
+
+Stage_1_Planning: "Stage 1: Planning (phase = 'planning' -> 'awaiting_plan_approval')\n[Runs: Triggered on claiming 'to-do' ticket or planning refinement]\n• Moves Kaneo ticket to 'planning' & assigns to dev_pi\n• Ensures base clone (/workspace/repos/<owner>__<repo>) & isolated\n  worktree (/workspace/worktrees/<owner>__<repo>/<KEY>-<N>)\n• Performs read-only codebase exploration (grep/find/read/subagent scout)\n• Appends/updates Living Plan in Kaneo description (upsert_plan)\n  with clickable source link audit comment\n• Posts concise (<200w) Stage 1 Plan in project's MM thread\n• Reassigns Kaneo ticket to @adam (waitingOnPerson = true)" {
+  class: state
+}
+
+Stage_1_Awaiting_Approval: "Stage 1 Gate: Awaiting Plan Approval (HITL Gate)\n[Runs: 0 LLM tokens while waitingOnPerson === true]\n• Assignee on Kaneo = @adam\n• Monitored via real-time MM WebSocket (<1s) + 8s Kaneo/MM poller" {
+  class: gate
+}
+
+Stage_2_Implementation: "Stage 2: Implementation (phase = 'in_progress')\n[Runs: Immediately upon @adam approval in MM thread or Kaneo comment]\n• Moves Kaneo ticket to 'in-progress' & assigns to dev_pi\n• Works inside isolated worktree /workspace/worktrees/<owner>__<repo>/<KEY>-<N>\n• Writes code + unit/integration tests; runs verification suite\n• Updates Living Plan in Kaneo description if design evolved\n• If UI/visual change: captures Before/After screenshots & embeds via\n  kaneo_task_api(attach_screenshots) -> RustFS S3" {
+  class: state
+}
+
+Stage_3_PR_Submission: "Stage 3: PR Submission (phase = 'in_review')\n[Runs: Immediately following Stage 2 verification pass]\n• Commits & pushes branch feat/<KEY>-<N> to Gitea\n• Opens Gitea PR (POST /api/v1/repos/<owner>/<repo>/pulls)\n• Posts walkthrough comment on Gitea PR (checked by FORBIDDEN_PR_INFRA_LEAK_REGEX)\n• Moves Kaneo ticket to 'in-review' & assigns to @adam (waitingOnPerson = true)\n• Posts 1-sentence PR link update in project's MM thread" {
+  class: state
+}
+
+Stage_4_In_Review_Gate: "Stage 4 Gate: In Review — Waiting on qa_pi & @adam\n[Runs: Polled every 8s for PR merges, reviews, comments, Kaneo/MM replies]\n• Assignee on Kaneo = @adam\n• Tracks lastSeenPrReviewId, lastSeenPrCommentId, lastSeenMmPostAt" {
+  class: gate
+}
+
+Stage_4_Addressing_Feedback: "Stage 4: Addressing Review Feedback (phase = 'in_progress' -> 'in_review')\n[Runs: Within 8s of new PR review/comment, Kaneo comment, or MM reply]\n• Reassigns Kaneo ticket to dev_pi during revision\n• Modifies code/tests in task worktree, commits & pushes new SHA\n• Updates Living Plan & Before/After screenshots on Kaneo with sourceUrl link\n• Replies on Gitea PR using Conventional Comments + RFC 2119 keywords\n• Reassigns Kaneo ticket back to @adam (waitingOnPerson = true)" {
+  class: state
+}
+
+Stage_5_Merged_Cleanup: "Stage 5: Post-Merge Verification & Cleanup (phase = 'done')\n[Runs: Within 8s of detecting Gitea pr.merged === true]\n• Deletes merged remote branch on Gitea (DELETE /git/refs/heads/...)\n• Moves Kaneo ticket to 'done' & posts completion comment with PR link\n• Posts brief closure summary in project's MM thread\n• Removes task from active tasksById in workflow-state.json" {
+  class: state
+}
+
+# --- Transitions ---
+HITL_Channel_Setup -> Channel_Discovery: "WS event (<2s trigger)\nor 8s pollTick"
+Channel_Discovery -> Waiting_For_Setup_Or_Access: "Missing repo/board metadata\nor 401/403 on Kaneo/Gitea"
+Waiting_For_Setup_Or_Access -> Channel_Discovery: "Human updates header/doc\nor grants access (<2s)"
+Channel_Discovery -> Idle_Multi_Board_Poll: "ready === true\n(Kaneo + Gitea R/W verified)"
+
+HITL_Slash_Cmd -> Deterministic_Slash_Handler: "Any state (<1-3s)"
+Deterministic_Slash_Handler -> Stage_1_Awaiting_Approval: "If /abort or /stop\n(waitingOnPerson=true, assign @adam)"
+
+HITL_New_Ticket_Or_Comment -> Idle_Multi_Board_Poll: "8s pollTick or\n<1s MM WebSocket"
+Idle_Multi_Board_Poll -> Concurrent_Dispatcher: "Actionable event on Task <KEY>"
+
+HITL_MidTurn_Input -> Concurrent_Dispatcher: "<1s WS or 8s poll\nwhile Task <KEY> running"
+Concurrent_Dispatcher -> Stage_1_Planning: "New 'to-do' ticket claimed\n(Resident or SDK Session)"
+Concurrent_Dispatcher -> Stage_2_Implementation: "Steer mid-turn or\nresume on approval"
+Concurrent_Dispatcher -> Stage_4_Addressing_Feedback: "Steer mid-turn or\nnew review turn"
+
+Stage_1_Planning -> Stage_1_Awaiting_Approval: "Plan posted to MM + Kaneo;\nassigned to @adam"
+Stage_1_Awaiting_Approval -> HITL_Plan_Feedback: "Waiting on human"
+HITL_Plan_Feedback -> Concurrent_Dispatcher: "Questions / refinements\n(stays in Stage 1)"
+HITL_Plan_Feedback -> Stage_2_Implementation: "Human approves plan\n(<1s WS or 8s poll)"
+
+Stage_2_Implementation -> Stage_3_PR_Submission: "Tests pass & living plan\n/ screenshots updated"
+Stage_3_PR_Submission -> Stage_4_In_Review_Gate: "PR opened, Kaneo='in-review',\nassigned to @adam"
+
+Stage_4_In_Review_Gate -> HITL_PR_Review: "Open PR monitored (8s)"
+HITL_PR_Review -> Concurrent_Dispatcher: "New review / comment\ndetected (<8s)"
+Stage_4_Addressing_Feedback -> Stage_4_In_Review_Gate: "Fix pushed, PR replied,\nreassigned to @adam"
+
+Stage_4_In_Review_Gate -> HITL_PR_Merge: "Awaiting merge"
+HITL_PR_Merge -> Stage_5_Merged_Cleanup: "pr.merged === true\ndetected (<8s)"
+Stage_5_Merged_Cleanup -> Idle_Multi_Board_Poll: "Task cleared; immediately checks\nnext 'to-do' (2s post-turn poll)"

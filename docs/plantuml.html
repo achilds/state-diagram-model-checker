@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlantUML State Diagrams Guide</title>
+<meta name="description" content="How the State Diagram Verifier reads PlantUML state diagrams: what is supported, what is not, workarounds, and the conventions it adds.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1l7 7-7 7-7-7z%27 fill=%27none%27 stroke=%27%233b5bdb%27 stroke-width=%272%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="logo" aria-hidden="true">◇</span>State Diagram Verifier</a>
+  <nav class="langs" aria-label="Language guides">
+    <a href="d2.html">D2</a>
+    <a href="mermaid.html">Mermaid</a>
+    <a href="plantuml.html" aria-current="page">PlantUML</a>
+  </nav>
+  <span class="spacer"></span>
+  <a class="btn-link" href="../index.html">Open the checker</a>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav>
+<article>
+<h1>State diagrams in PlantUML</h1>
+<p class="lede">PlantUML's state diagrams follow UML: start and end dots, composite states, concurrent regions, choice, fork and join, and history. The checker reads all of these except history.</p>
+<p>Every example has an <strong>Open in checker</strong> button. It loads the example into the checker, replacing what is in its editor, so you can press Verify and see the result for yourself.</p>
+
+<div class="callout reads"><span class="tag">How PlantUML is handled</span>
+<p>PlantUML itself needs Java, so the checker doesn't run it. It rewrites your diagram, line for line, into the similar Mermaid notation, then checks and draws that. Your source is never changed, and line numbers in messages still point to your file. The drawing uses Mermaid's layout and look, so arrow directions such as <code>-down-&gt;</code> and colours such as <code>-[#red]-&gt;</code> are dropped from the picture.</p>
+</div>
+
+<h2 id="refresher" data-short="Refresher">A five-minute refresher</h2>
+<p>A state machine is always in exactly one <strong>state</strong>. It moves between states along <strong>transitions</strong>. A transition can have up to three parts, written <code>event [guard] / action</code>:</p>
+<ul>
+  <li><strong>Event</strong>: what triggers the move, such as <code>coin</code>.</li>
+  <li><strong>Guard</strong>: a condition that must be true for the move to happen, such as <code>[coins &lt; price]</code>.</li>
+  <li><strong>Action</strong>: what happens during the move, such as <code>/ coins++</code>.</li>
+</ul>
+<p>Every part is optional. The black dot <code>[*]</code> marks where the machine starts, and where it may stop.</p>
+<p>Larger designs add five more ideas:</p>
+<ul>
+  <li><strong>Composite states</strong> contain a smaller machine.</li>
+  <li><strong>Concurrent regions</strong> run side by side.</li>
+  <li><strong>Choice points</strong> pick a path based on a guard.</li>
+  <li><strong>Fork and join bars</strong> split a path into parallel branches, then wait for all of them.</li>
+  <li><strong>History</strong> resumes a composite where it left off.</li>
+</ul>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Idea</th><th>PlantUML</th><th>Support</th></tr></thead>
+<tbody>
+<tr><td>State</td><td><code>Idle</code>, <code>state "Long name" as Id</code>, <code>state Id as "Long name"</code></td><td class="yes">Yes</td></tr>
+<tr><td>Transition</td><td><code>Idle --&gt; Paying : coin</code>, and every arrow style</td><td class="yes">Yes</td></tr>
+<tr><td>Initial and final</td><td><code>[*] --&gt; Idle</code>, <code>Done --&gt; [*]</code>, <code>&lt;&lt;start&gt;&gt;</code>, <code>&lt;&lt;end&gt;&gt;</code></td><td class="yes">Yes</td></tr>
+<tr><td>Guard and action</td><td><code>A --&gt; B : coin [n &lt; 3] / n++</code> with <code>' @var n: 0..3</code></td><td class="yes">Yes</td></tr>
+<tr><td>Composite state</td><td><code>state Paying { … }</code></td><td class="yes">Yes</td></tr>
+<tr><td>Concurrent regions</td><td><code>--</code> or <code>||</code> inside a composite</td><td class="yes">Yes</td></tr>
+<tr><td>Choice, fork, join</td><td><code>&lt;&lt;choice&gt;&gt;</code>, <code>&lt;&lt;fork&gt;&gt;</code>, <code>&lt;&lt;join&gt;&gt;</code></td><td class="yes">Yes</td></tr>
+<tr><td>Entry and exit points</td><td><code>&lt;&lt;entryPoint&gt;&gt;</code>, <code>&lt;&lt;exitPoint&gt;&gt;</code></td><td class="part">Treated as ordinary states</td></tr>
+<tr><td>History</td><td><code>[H]</code>, <code>[H*]</code>, <code>&lt;&lt;history&gt;&gt;</code></td><td class="nope">No; enters at <code>[*]</code>, with a warning</td></tr>
+<tr><td>Notes, skinparam, titles, legends</td><td><code>note right of A</code>, …</td><td class="yes">Ignored by the checker</td></tr>
+</tbody></table></div>
+
+<h2 id="first" data-short="A first diagram">A first diagram</h2>
+<figure class="ex">
+<figcaption>A turnstile</figcaption>
+<pre>@startuml
+' A coin-operated turnstile.
+[*] --&gt; Locked
+Locked --&gt; Unlocked : coin
+Unlocked --&gt; Locked : push
+Unlocked --&gt; Unlocked : coin
+
+' --- model checking ---
+' @ltl can_always_unlock: [] &lt;&gt; Unlocked
+' @ltl push_locks_it: [] (Unlocked -&gt; &lt;&gt; Locked)
+@enduml
+</pre>
+<ul class="result">
+  <li class="pass">Every state is reachable, and there are no deadlocks.</li>
+  <li class="pass"><code>can_always_unlock</code> holds.</li>
+  <li class="fail"><code>push_locks_it</code> fails. The counterexample feeds coins forever, so nobody ever pushes.</li>
+</ul>
+</figure>
+<h2 id="reading" data-short="How diagrams are read">How the checker reads a diagram</h2>
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<p><strong>A transition is a possibility, not an input.</strong> The event name on an arrow is only a label. Nothing waits for a coin to be inserted. Whenever a transition is possible, the checker assumes it may happen. It then explores every order in which things could happen, including the unluckiest ones.</p>
+</div>
+<p>This is why <code>push_locks_it</code> fails. "Coin again" is always possible, so one possible run is coin, coin, coin, forever. The checker has no notion of <em>fairness</em>, meaning "every option eventually gets its turn". To rule out a loop like this, limit it with a guard, as shown in <a href="#guards">Guards</a>.</p>
+<ul>
+  <li><strong>Which files are checked</strong>: a file with <code>@startuml</code> that uses <code>[*]</code> or a <code>state</code> line is a state diagram, the same test PlantUML uses. Other PlantUML diagram types are rejected. Only the first <code>@startuml … @enduml</code> in a file is read.</li>
+  <li><strong>Initial states</strong>: each top-level <code>[*] --&gt; A</code> is a place to start. Several of them mean "start in any one of these", not "all at once". Use concurrent regions for "all at once".</li>
+  <li><strong>Final states</strong>: <code>A --&gt; [*]</code> makes <code>A</code> a place where the machine may stop. It may still have transitions out. Override both with <code>' @initial: A</code> and <code>' @final: B</code>.</li>
+  <li><strong>Deadlock</strong>: a state with no way out that isn't marked final is reported as a deadlock.</li>
+  <li><strong>Duplicate transitions</strong> with the same label between the same two states count as one transition.</li>
+  <li><strong>Comments</strong>: settings go in <code>'</code> comments or <code>/' … '/</code> blocks, so PlantUML ignores them.</li>
+</ul>
+
+<h3>What gets checked</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Check</th><th>Fails when…</th></tr></thead>
+<tbody>
+<tr><td>Every state is reachable</td><td>A state can never be entered, or a transition out of a reachable state can never be taken. This is a warning, not a failure.</td></tr>
+<tr><td>No deadlocks</td><td>The machine can reach a point where nothing can move, and it is not in a final state.</td></tr>
+<tr><td>Variables stay in range</td><td>An action sets a variable outside its declared range. This check only appears once actions assign variables.</td></tr>
+<tr><td>Your properties</td><td>Some run of the machine breaks a property you wrote with <code>@ltl</code>.</td></tr>
+</tbody></table></div>
+
+<h2 id="names" data-short="Names and arrows">Names, arrows and stereotypes</h2>
+<figure class="ex">
+<figcaption>Ways of naming a state</figcaption>
+<pre>@startuml
+state "Waiting for a card" as Idle
+state Reading as "Reading the chip"
+Idle : beeps when a card is near
+
+[*] --&gt; Idle
+Idle --&gt; Reading : card inserted
+Reading --&gt; Idle : card removed
+Reading --&gt; "Out of service" : chip fault
+"Out of service" --&gt; [*]
+
+' "Out of service" gets the id Out_of_service; either spelling works below.
+' @ltl recovers: [] (Reading -&gt; &lt;&gt; (Idle || Out_of_service))
+@enduml
+</pre>
+<ul class="result"><li class="pass">All checks pass.</li></ul>
+</figure>
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<ul>
+  <li>Refer to states by their <strong>id</strong>: <code>Idle</code>, not <code>"Waiting for a card"</code>.</li>
+  <li>A quoted name used directly in a transition gets an id with <code>_</code> in place of spaces and punctuation, so <code>"Out of service"</code> becomes <code>Out_of_service</code>.</li>
+  <li><code>Idle : text</code> is a description only. <code>Idle : entry / beep</code> is not run as an entry action. See <a href="#workarounds">workarounds</a>.</li>
+</ul>
+</div>
+
+<h3>Arrows</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>You write</th><th>The checker reads it as</th></tr></thead>
+<tbody>
+<tr><td><code>A --&gt; B</code>, <code>A -&gt; B</code>, <code>A ..&gt; B</code></td><td>A transition from A to B. The line style doesn't matter.</td></tr>
+<tr><td><code>A -down-&gt; B</code>, <code>A -l-&gt; B</code>, <code>A -[#red]-&gt; B</code>, <code>A -[dashed]-&gt; B</code></td><td>A transition from A to B. Directions and colours only affect PlantUML's own drawing.</td></tr>
+<tr><td><code>B &lt;-- A</code></td><td>A transition from A to B.</td></tr>
+<tr><td><code>A -[hidden]-&gt; B</code></td><td>Nothing. Hidden arrows only steer PlantUML's layout.</td></tr>
+<tr><td><code>left to right direction</code></td><td>A left-to-right drawing. It has no effect on checking.</td></tr>
+</tbody></table></div>
+
+<h3>Stereotypes</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>You write</th><th>The checker reads it as</th></tr></thead>
+<tbody>
+<tr><td><code>state Begin &lt;&lt;start&gt;&gt;</code></td><td>Exactly like <code>[*]</code> as a source: <code>Begin --&gt; Idle</code> makes Idle initial.</td></tr>
+<tr><td><code>state Finish &lt;&lt;end&gt;&gt;</code></td><td>Exactly like <code>[*]</code> as a target: <code>Done --&gt; Finish</code> makes Done final.</td></tr>
+<tr><td><code>&lt;&lt;choice&gt;&gt;</code></td><td>A state you pass through, choosing a way out by its guards. See <a href="#choice">Choice</a>.</td></tr>
+<tr><td><code>&lt;&lt;fork&gt;&gt;</code>, <code>&lt;&lt;join&gt;&gt;</code></td><td>Parallel branches, when every branch of the fork reaches the same join. See <a href="#concurrency">Concurrency</a>.</td></tr>
+<tr><td><code>&lt;&lt;entryPoint&gt;&gt;</code>, <code>&lt;&lt;exitPoint&gt;&gt;</code></td><td>Ordinary states. They add one step to counterexamples.</td></tr>
+<tr><td><code>&lt;&lt;history&gt;&gt;</code>, <code>&lt;&lt;deepHistory&gt;&gt;</code></td><td>Not modelled. A warning is shown.</td></tr>
+</tbody></table></div>
+
+<h2 id="guards" data-short="Guards and variables">Guards, actions and variables</h2>
+<p>PlantUML treats everything after the <code>:</code> as text. The checker reads that text the UML way, as <code>event [guard] / action</code>. Declare each variable in a <code>'</code> comment. The declared range keeps the search finite.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Directive</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>' @var coins: 0..3</code></td><td>A whole number from 0 to 3, starting at 0</td></tr>
+<tr><td><code>' @var price: 1..3 = 2</code></td><td>The same kind of variable, starting at 2</td></tr>
+<tr><td><code>' @var paid: bool</code></td><td>True or false, starting false (or <code>= true</code>)</td></tr>
+<tr><td><code>' @var mode: {idle, busy, off}</code></td><td>One of a list of names, starting at the first</td></tr>
+</tbody></table></div>
+<p>The parts of a label:</p>
+<ul>
+  <li><strong>Guards</strong> can use variables, list values, numbers, <code>true</code> and <code>false</code>, the operators <code>== != &lt; &lt;= &gt; &gt;=</code>, <code>&amp;&amp; || !</code> (or <code>and or not</code>), <code>+ - * / %</code>, and state names.</li>
+  <li><strong>Actions</strong> are <code>x = expr</code>, <code>x++</code>, <code>x--</code>, <code>x += n</code> and <code>x -= n</code>, separated by commas (or <code>;</code>).</li>
+</ul>
+<figure class="ex">
+<figcaption>A vending machine</figcaption>
+<pre>@startuml
+' @var coins: 0..3
+' @var price: 1..3 = 2
+' @var stock: 0..2 = 2
+
+state "Waiting for coins" as Idle
+state Paying {
+  [*] --&gt; Collecting
+  Collecting --&gt; Collecting : coin [coins &lt; price] / coins++
+  Collecting --&gt; [*] : [coins &gt;= price]
+}
+
+[*] --&gt; Idle
+Idle --&gt; Paying : coin / coins = 1
+Paying --&gt; Idle : cancel / coins = 0
+Paying --&gt; Vending
+Vending --&gt; Idle : [stock &gt; 0] / stock--, coins = 0
+Vending --&gt; Out_of_Stock : [else]
+Out_of_Stock --&gt; [*]
+
+' @ltl paying_ends: [] (Paying -&gt; &lt;&gt; !Paying)
+' @ltl paid_before_vending: [] (Vending -&gt; coins &gt;= price)
+@enduml
+</pre>
+<ul class="result">
+  <li class="pass">All checks pass.</li>
+  <li class="info"><code>paying_ends</code> holds because the guard <code>[coins &lt; price]</code> limits the coin loop. Without it, the loop could go on forever, and the property would fail.</li>
+</ul>
+</figure>
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<ul>
+  <li>A single <code>=</code> in a guard means "equals": <code>[mode = busy]</code> is <code>[mode == busy]</code>.</li>
+  <li>The part after <code>/</code> is an action only if it looks like an assignment. In <code>cancel / refund</code>, the whole label is the event name.</li>
+  <li>A guard the checker cannot read, such as <code>[card valid]</code>, gives a warning and is <em>not enforced</em>. The transition is then always possible. Turn it into a variable (<code>[card_valid]</code> with <code>@var card_valid: bool</code>) to make it count.</li>
+  <li>A state name in a guard is true while that state is active. A composite's name is true while any state inside it is active.</li>
+</ul>
+</div>
+
+<h3 id="choice">Choice and <code>[else]</code></h3>
+<figure class="ex">
+<figcaption>Ship from stock, or put the order on backorder</figcaption>
+<pre>@startuml
+' @var stock: 0..2 = 2
+state Check &lt;&lt;choice&gt;&gt;
+[*] --&gt; Ordering
+Ordering --&gt; Check : order
+Check --&gt; Shipping : [stock &gt; 0] / stock--
+Check --&gt; Backordered : [else]
+Shipping --&gt; Ordering : delivered
+Backordered --&gt; Ordering : restocked / stock = 2
+
+' @ltl backorders_are_real: [] (Backordered -&gt; stock == 0)
+@enduml
+</pre>
+<ul class="result"><li class="pass">All checks pass.</li></ul>
+</figure>
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<p>A choice node is a real state that the machine passes through, so it shows up as one step in counterexamples. <code>[else]</code> is taken when no other transition out of the same state is possible. If none of the guards can be true and there is no <code>[else]</code>, the choice is a deadlock.</p>
+</div>
+
+<h2 id="composite" data-short="Composite states">Composite states</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>You write</th><th>The checker reads it as</th></tr></thead>
+<tbody>
+<tr><td><code>X --&gt; Checkout</code></td><td>Enter <code>Checkout</code> at its inner <code>[*] --&gt;</code> target. If it has none, enter its first state, with a warning.</td></tr>
+<tr><td><code>Checkout --&gt; Y : cancel</code> (has an event)</td><td>Leave from <em>any</em> state inside.</td></tr>
+<tr><td><code>Checkout --&gt; Y</code> (no event)</td><td>Leave once the inner machine reaches its <code>--&gt; [*]</code>. The guard and action on that inner <code>--&gt; [*]</code> apply too. If there is no inner <code>--&gt; [*]</code>, the checker lets it leave from any inner state. Strict UML would say it never leaves.</td></tr>
+<tr><td><code>Checkout</code> in a guard or property</td><td>"In any state inside <code>Checkout</code>".</td></tr>
+</tbody></table></div>
+<figure class="ex">
+<figcaption>Checkout: enter at the start, cancel from anywhere, finish at the end</figcaption>
+<pre>@startuml
+[*] --&gt; Browsing
+Browsing --&gt; Checkout : start checkout
+state Checkout {
+  [*] --&gt; Cart
+  Cart --&gt; Address : next
+  Address --&gt; Payment : next
+  Payment --&gt; Cart : card declined
+  Payment --&gt; [*] : card accepted
+}
+Checkout --&gt; Browsing : cancel
+Checkout --&gt; Done
+Done --&gt; [*]
+
+' @ltl pay_before_done: !Done W Payment
+@enduml
+</pre>
+<ul class="result"><li class="pass">All checks pass. <code>cancel</code> works from Cart, Address and Payment.</li></ul>
+</figure>
+
+<h2 id="concurrency" data-short="Concurrency">Concurrent regions and fork/join</h2>
+<p>Inside a composite, a line of <code>--</code> (stacked regions) or <code>||</code> (side-by-side regions) splits it into regions that run in parallel. Each region needs its own <code>[*] --&gt;</code>.</p>
+<figure class="ex">
+<figcaption>A car whose door and engine run in parallel</figcaption>
+<pre>@startuml
+' @var speed: 0..2
+[*] --&gt; Parked
+Parked --&gt; Driving : start
+state Driving {
+  [*] --&gt; Closed
+  Closed --&gt; Open : open [speed == 0]
+  Open --&gt; Closed : close
+  ||
+  [*] --&gt; Stopped
+  Stopped --&gt; Moving : accelerate [Closed] / speed = 1
+  Moving --&gt; Moving : accelerate [speed &lt; 2] / speed++
+  Moving --&gt; Stopped : brake / speed = 0
+}
+Driving --&gt; Parked : park [Stopped &amp;&amp; Closed]
+
+' @ltl door_closed_while_moving: [] (Moving -&gt; Closed)
+@enduml
+</pre>
+<ul class="result"><li class="pass">All checks pass.</li></ul>
+</figure>
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<ul>
+  <li><strong>Entering</strong> the composite starts every region at its <code>[*]</code>.</li>
+  <li><strong>One region moves at a time</strong>, in any order. The checker tries every interleaving.</li>
+  <li><strong>A transition out with an event</strong> (<code>park</code>) can happen at any time, and it stops every region.</li>
+  <li><strong>A transition out without an event</strong> waits until <em>every</em> region has reached its <code>--&gt; [*]</code>.</li>
+  <li><strong>An arrow from inside a region</strong> to a state outside it is rejected with an error. Go through the composite instead.</li>
+</ul>
+</div>
+<figure class="ex">
+<figcaption>Fork and join: pick and charge in parallel</figcaption>
+<pre>@startuml
+state fork_state &lt;&lt;fork&gt;&gt;
+state join_state &lt;&lt;join&gt;&gt;
+[*] --&gt; Ordered
+Ordered --&gt; fork_state
+fork_state --&gt; Picking
+fork_state --&gt; Charging
+Picking --&gt; Packed : items found
+Charging --&gt; Charged : accepted
+Packed --&gt; join_state
+Charged --&gt; join_state
+join_state --&gt; Shipped
+Shipped --&gt; [*]
+
+' @ltl always_ships: &lt;&gt; Shipped
+@enduml
+</pre>
+<ul class="result"><li class="pass">All checks pass.</li></ul>
+</figure>
+<div class="callout reads"><span class="tag">How the checker reads it</span>
+<ul>
+  <li>The branches run in parallel only when every branch of the fork reaches the same join. Otherwise the fork is read as a choice ("one of these"), with a warning.</li>
+  <li>Guards on the arrows out of a fork are ignored. Every branch starts.</li>
+  <li>A branch can't leave early. To abandon parallel work, use regions with a guarded exit, such as <code>Fulfilling --&gt; Cancelled : abort [Declined]</code>. The <a href="mermaid.html#concurrency">Mermaid guide</a> has a full example, and the same lines work in PlantUML.</li>
+</ul>
+</div>
+
+<h2 id="workarounds" data-short="Not supported">Not supported, and what to do instead</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Feature</th><th>What happens</th><th>Workaround</th></tr></thead>
+<tbody>
+<tr><td>History (<code>[H]</code>, <code>[H*]</code>)</td><td>The composite is entered at its <code>[*]</code>, with a warning.</td><td>Remember the inner state in a variable, as in the example below.</td></tr>
+<tr><td>Entry, exit and do actions</td><td><code>A : entry / x = 1</code> is only a description.</td><td>Put the action on every transition into (or out of) the state.</td></tr>
+<tr><td>Timers (<code>after(5s)</code>)</td><td>Read as a plain event name.</td><td>That is usually right: the checker assumes it can fire at any moment. To limit how often it fires, add a counter guard.</td></tr>
+<tr><td>Sending events between regions</td><td>Not modelled.</td><td>Use a shared <code>bool</code> as a mailbox. One region sets it, and the other has <code>[flag] / flag = false</code>.</td></tr>
+<tr><td><code>!include</code>, <code>!define</code>, other preprocessing</td><td>Ignored. <code>!include</code> gives a warning.</td><td>Paste the included diagram into the file.</td></tr>
+<tr><td>Notes, <code>skinparam</code>, titles, legends, <code>&lt;style&gt;</code></td><td>Ignored.</td><td>Nothing needed.</td></tr>
+<tr><td>Counters with no upper limit</td><td>Not allowed. Every variable needs a range.</td><td>Pick the smallest range that still shows the behaviour.</td></tr>
+<tr><td>Fairness</td><td>Not assumed. A loop that is always possible may run forever.</td><td>Limit the loop with a counter guard, such as <code>[retries &lt; 3]</code>.</td></tr>
+</tbody></table></div>
+<figure class="ex">
+<figcaption>History: resume the step you were on</figcaption>
+<pre>@startuml
+' @var last: {cart, payment}
+[*] --&gt; Browsing
+Browsing --&gt; Cart : start / last = cart
+Cart --&gt; Payment : next / last = payment
+Cart --&gt; Paused : interrupted
+Payment --&gt; Paused : interrupted
+Paused --&gt; Cart : resume [last == cart]
+Paused --&gt; Payment : resume [last == payment]
+Payment --&gt; Done : paid
+Done --&gt; [*]
+@enduml
+</pre>
+<ul class="result"><li class="pass">All checks pass. Resuming always returns to the step that was interrupted.</li></ul>
+</figure>
+
+<h2 id="properties" data-short="Writing properties">Writing properties</h2>
+<p>A property states something that must hold on every run. Write it in a comment, <code>' @ltl name: formula</code>, or use the <em>Add a property</em> form in the checker. Use state ids, composite names, and variable comparisons.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>In words</th><th>Formula</th></tr></thead>
+<tbody>
+<tr><td>B never happens</td><td><code>[] !B</code></td></tr>
+<tr><td>Every A is eventually followed by B</td><td><code>[] (A -&gt; &lt;&gt; B)</code></td></tr>
+<tr><td>B cannot happen until A has</td><td><code>!B W A</code></td></tr>
+<tr><td>The machine always ends in Done</td><td><code>&lt;&gt; Done</code></td></tr>
+<tr><td>It keeps coming back to Idle</td><td><code>[] &lt;&gt; Idle</code></td></tr>
+<tr><td>While in Vending, enough was paid</td><td><code>[] (Vending -&gt; coins &gt;= price)</code></td></tr>
+<tr><td>Two regions never do A and B at once</td><td><code>[] !(A &amp;&amp; B)</code></td></tr>
+</tbody></table></div>
+<p>The operators:</p>
+<ul>
+  <li><code>[]</code> means always, and <code>&lt;&gt;</code> means eventually.</li>
+  <li><code>U</code> is until, which requires the second part to happen eventually. <code>W</code> is weak until, which also allows it never to happen.</li>
+  <li>The words <code>always</code>, <code>eventually</code>, <code>until</code>, <code>implies</code>, <code>and</code>, <code>or</code> and <code>not</code> work too.</li>
+  <li>Avoid <code>X</code> (next). It counts the checker's internal steps, not your transitions.</li>
+</ul>
+
+<h2 id="reference" data-short="Directive reference">Directive reference</h2>
+<p>Write these in <code>'</code> comments, or as lines inside a <code>/' … '/</code> block:</p>
+<figure class="ex" data-no-open>
+<figcaption>Both comment styles</figcaption>
+<pre>' @initial: Idle
+/'
+@final: Done, Cancelled
+@var coins: 0..3
+@ltl ships: [] (Paid -&gt; &lt;&gt; Shipped)
+'/
+</pre>
+</figure>
+<div class="table-wrap"><table>
+<thead><tr><th>Directive</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>@initial: A, B</code></td><td>Overrides the top-level <code>[*] --&gt;</code>. It can also set where a region starts.</td></tr>
+<tr><td><code>@final: Done</code></td><td>Overrides the <code>--&gt; [*]</code> marks.</td></tr>
+<tr><td><code>@var name: 0..5 = 1</code></td><td>A variable: a range, <code>bool</code>, or <code>{a, b, c}</code>.</td></tr>
+<tr><td><code>@ltl name: formula</code></td><td>A property to check.</td></tr>
+</tbody></table></div>
+
+<footer>Guides: <a href="d2.html">D2</a> · <a href="mermaid.html">Mermaid</a> · <a href="plantuml.html">PlantUML</a> · <a href="licenses.html">Licenses</a> · <a href="../index.html">Open the checker</a></footer>
+</article>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>
