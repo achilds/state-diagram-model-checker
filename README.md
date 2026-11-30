@@ -6,7 +6,9 @@ A web page that model checks state-transition diagrams written in
 diagram, with [Spin](https://github.com/nimble-code/Spin). Everything runs in the
 browser; there is no server-side component.
 
-## Run
+## Run it
+
+Latest Version online: https://achilds.github.io/state-diagram-model-checker/
 
 ```sh
 python3 -m http.server 8000     # any static file server works
