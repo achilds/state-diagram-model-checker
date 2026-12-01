@@ -296,9 +296,10 @@ function checkList() {
   const pending = (id, kind, title, extra = {}) =>
     state.results.get(id) || { id, kind, title, status: 'pending', summary: state.running ? 'Waiting…' : '', ...extra };
   const list = [];
+  // the two core checks are always listed (as "not run" while there is no diagram)
+  list.push(pending('reach', 'reach', 'Every state is reachable'));
+  list.push(pending('deadlock', 'deadlock', 'No deadlocks'));
   if (m.states.length) {
-    list.push(pending('reach', 'reach', 'Every state is reachable'));
-    list.push(pending('deadlock', 'deadlock', 'No deadlocks'));
     if (m.vars.some((v) => v.type !== 'bool' && m.transitions.some((t) => t.actions.some((a) => a.v === v)))) {
       list.push(pending('range', 'range', 'Variables stay in range'));
     }
@@ -314,11 +315,11 @@ function checkList() {
 function renderChecks() {
   const box = $('checks');
   const list = checkList();
-  if (!list.length) {
-    box.replaceChildren(h('p', { class: 'panel-note' }, 'Write a D2 diagram (A -> B), a Mermaid stateDiagram-v2 or a PlantUML state diagram (A --> B) to begin.'));
-    return;
+  const rows = list.map(renderCheck);
+  if (!state.model.states.length) {
+    rows.unshift(h('p', { class: 'panel-note' }, 'Write a D2 diagram (A -> B), a Mermaid stateDiagram-v2 or a PlantUML state diagram (A --> B) to begin.'));
   }
-  box.replaceChildren(...list.map(renderCheck));
+  box.replaceChildren(...rows);
 }
 
 function renderCheck(c) {
@@ -571,7 +572,7 @@ async function renderDiagram() {
   const name = LANG_NAMES[lang];
   let loaded = false;
   try {
-    if (source === null) throw Object.assign(new Error('Nothing to draw.'), { quiet: true });
+    if (source === null || !editor.value.trim()) throw Object.assign(new Error('Nothing to draw.'), { quiet: true });
     if (rendererFailed[lang]) throw new Error(rendererFailed[lang]);
     const svg = await (lang === 'mermaid' ? renderMermaid(source) : renderD2(source));
     loaded = true;
@@ -581,6 +582,7 @@ async function renderDiagram() {
     const msg = String(e?.message || e);
     if (e?.quiet) {
       canvas.replaceChildren();
+      svgIndex = { nodes: new Map(), edges: [], root: null };
       diagramMessage(msg);
       return;
     }
@@ -841,6 +843,21 @@ function focusState(st) {
 $('clear-trace').addEventListener('click', () => {
   state.selected = null;
   renderAll();
+});
+
+// New / clear: empties the source (the drawing, results and trace go with it);
+// the core checks stay listed as "not run". Done through the editor's own edit
+// so Ctrl+Z can bring the text back.
+$('clear-source').addEventListener('click', () => {
+  showTab('d2');
+  editor.focus();
+  editor.select();
+  if (!document.execCommand || !document.execCommand('delete')) editor.value = '';
+  clearTimeout(inputTimer); // the edit above queued a redundant re-parse
+  state.logs = [];
+  view.touched = false;
+  setStatus('Ctrl+Enter to run');
+  onSourceChanged();
 });
 
 // ---------------------------------------------------------------------------
