@@ -1,6 +1,5 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { parseSource } from '../src/source.js';
 import { buildModel } from '../src/model.js';
 import { suggestFor, applySuggestions, applyWithChanges, previewSuggestion, matchFixes } from '../src/suggest.js';
@@ -17,8 +16,22 @@ const relatedIssues = (text) =>
   buildModel(parseSource(text)).issues.filter((i) => /not a variable|not a declared|History/.test(i.message));
 
 describe('suggest.js: undeclared variables', () => {
-  test('QUIC example: bare guard names become bools that start true', () => {
-    const src = fs.readFileSync(new URL('../examples/output/plantuml/02_quic_connection_state_machine_nested_active_establishing.puml', import.meta.url), 'utf8');
+  test('bare guard names that nothing sets become bools that start true', () => {
+    // the pattern found in protocol diagrams: guards named after flags the diagram never sets
+    const src = [
+      '@startuml',
+      '[*] --> IDLE',
+      'state ACTIVE {',
+      '  [*] --> ESTABLISHING',
+      '  ESTABLISHING --> OPEN : handshake [HANDSHAKE_DONE]',
+      '  OPEN --> CLOSING : close',
+      '}',
+      'IDLE --> ACTIVE : connect',
+      'ACTIVE --> DRAINING : peer close [CONNECTION_CLOSE]',
+      'CLOSING --> DRAINING : [CONNECTION_CLOSE]',
+      'DRAINING --> [*]',
+      '@enduml',
+    ].join('\n');
     const { suggestions } = analyse(src);
     assert.deepEqual(suggestions.map((s) => s.decls[0]).sort(), [
       '@var CONNECTION_CLOSE: bool = true',

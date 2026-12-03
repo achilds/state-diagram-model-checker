@@ -323,6 +323,13 @@ export function buildModel(graph) {
     } catch (err) {
       prop.error = err.message;
     }
+    if (!prop.error) {
+      const v = vacuousAlways(p.formula);
+      if (v) {
+        warn(`Property "${prop.name}" reads as "${v.read}": its "if" part says ${v.cond} holds for ever, which is false on almost every run, so the property passes without checking anything. ` +
+          `To check "whenever ${v.cond}, …", put the brackets around the whole implication: ${v.fixed}`, p.line);
+      }
+    }
     return prop;
   });
 
@@ -475,6 +482,58 @@ function translateLtl(formula, resolve) {
     throw new Error(`"${t.word}" is not a state, variable or LTL operator.`);
   });
   return out.join(' ');
+}
+
+/**
+ * Spot "[] p -> q" where the [] covers only p. Unary operators bind more
+ * tightly than ->, so it means "([] p) -> q": if p holds for ever, then q.
+ * That is almost never meant and passes vacuously. Returns { read, cond,
+ * fixed } for the warning, or null.
+ */
+export function vacuousAlways(formula) {
+  const re = /\s+|(\[\]|<->|<>|->|&&|\|\||==|!=|<=|>=|[!()<>+*/%=-])|(\d+)|"[^"]*"|([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)|(.)/gy;
+  const toks = [];
+  let m;
+  while ((m = re.exec(formula))) {
+    if (!m[0].trim()) continue;
+    let op = m[1] || null;
+    if (m[3] && !op) op = LTL_OPS_EXACT[m[3]] || LTL_WORDS_LOWER[m[3].toLowerCase()] || null;
+    if (op === 'true' || op === 'false') op = null;
+    toks.push({ op, start: m.index, end: m.index + m[0].length });
+  }
+  const UNARY = new Set(['!', '[]', '<>', 'X']);
+  const BINARY = new Set(['->', '<->', '&&', '||', 'U', 'W', 'V']);
+  const text = (a, b) => formula.slice(toks[a].start, toks[b].end).trim();
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].op !== '[]') continue;
+    // the operand of this []: unary operators, then a bracketed group or an atom
+    let j = i + 1;
+    while (j < toks.length && UNARY.has(toks[j].op)) j++;
+    if (j >= toks.length) continue;
+    if (toks[j].op === '(') {
+      let depth = 0;
+      for (; j < toks.length; j++) {
+        if (toks[j].op === '(') depth++;
+        else if (toks[j].op === ')' && --depth === 0) break;
+      }
+      j++;
+    } else {
+      while (j < toks.length && !BINARY.has(toks[j].op) && toks[j].op !== ')') j++;
+    }
+    if (toks[j]?.op !== '->') continue;
+    // the right side runs to the end of the enclosing group
+    let k = j + 1, depth = 0;
+    for (; k < toks.length; k++) {
+      if (toks[k].op === '(') depth++;
+      else if (toks[k].op === ')' && depth-- === 0) break;
+    }
+    if (k === j + 1) continue;
+    const cond = text(i + 1, j - 1).replace(/^\((.*)\)$/s, '$1');
+    const right = text(j + 1, k - 1);
+    const fixed = formula.slice(0, toks[i].start) + `[] (${cond} -> ${right})` + formula.slice(toks[k - 1].end);
+    return { read: `([] ${cond}) -> ${right}`, cond, fixed: fixed.trim() };
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

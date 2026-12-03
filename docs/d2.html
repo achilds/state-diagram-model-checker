@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>D2 State Diagrams Guide</title>
 <meta name="description" content="How the State Diagram Verifier reads D2: what is supported, what is not, workarounds, and the conventions it adds.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1l7 7-7 7-7-7z%27 fill=%27none%27 stroke=%27%233b5bdb%27 stroke-width=%272%27/%3E%3C/svg%3E">
@@ -11,12 +12,14 @@
 <body>
 <header class="topbar">
   <a class="brand" href="../index.html"><span class="logo" aria-hidden="true">◇</span>State Diagram Verifier</a>
-  <nav class="langs" aria-label="Language guides">
+  <nav class="langs" aria-label="Guides">
+    <a href="annotations.html">Annotation Language</a>
     <a href="d2.html" aria-current="page">D2</a>
     <a href="mermaid.html">Mermaid</a>
     <a href="plantuml.html">PlantUML</a>
   </nav>
   <span class="spacer"></span>
+  <a class="top-link" href="../about.html">About</a>
   <a class="btn-link" href="../index.html">Open the checker</a>
 </header>
 
@@ -408,7 +411,7 @@ Checkout.Payment -&gt; Done: paid
 </tbody></table></div>
 <p>The alternative spellings <code>@start</code> and <code>@end</code> also work.</p>
 
-<footer>Guides: <a href="d2.html">D2</a> · <a href="mermaid.html">Mermaid</a> · <a href="plantuml.html">PlantUML</a> · <a href="licenses.html">Licenses</a> · <a href="../index.html">Open the checker</a></footer>
+<footer>Guides: <a href="annotations.html">Annotation Language</a> · <a href="d2.html">D2</a> · <a href="mermaid.html">Mermaid</a> · <a href="plantuml.html">PlantUML</a> · <a href="licenses.html">Licenses</a> · <a href="../index.html">Open the checker</a></footer>
 </article>
 </div>
 <script src="guide.js"></script>

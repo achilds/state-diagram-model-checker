@@ -64,12 +64,14 @@ pre code { background: none; padding: 0; font-size: inherit; }
 .brand { display: flex; align-items: baseline; gap: 8px; text-decoration: none; color: var(--text); font-weight: 650; }
 .brand .logo { color: var(--accent); }
 .langs { display: flex; gap: 4px; }
-.langs a {
+.langs a, .top-link {
   text-decoration: none; color: var(--muted); font-size: 14px;
   padding: 4px 10px; border-radius: 6px;
 }
-.langs a:hover { background: var(--surface-2); color: var(--text); }
-.langs a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.langs a:hover, .top-link:hover { background: var(--surface-2); color: var(--text); }
+/* the About link sits right next to the "Open the checker" button */
+.top-link { margin-right: -8px; }
+.langs a[aria-current="page"], .top-link[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .topbar .spacer { flex: 1; }
 .btn-link {
   text-decoration: none; font-size: 14px; color: var(--text);

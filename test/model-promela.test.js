@@ -108,6 +108,23 @@ describe('model.js: Promela generation and Spin -a validation', () => {
     await assertSpinAccepts(m.promelaBase, 'fork inside a composite with exits');
   });
 
+  test('warns when [] covers only the left side of ->, which makes a property pass vacuously', () => {
+    const m = buildModel(parseSource(`
+      stateDiagram-v2
+        [*] --> Payment
+        Payment --> Done
+        Done --> [*]
+        %% @ltl loose: [] Payment -> <> Done
+        %% @ltl fine: [] (Payment -> <> Done)
+        %% @ltl also_fine: [] !(Payment && Done)
+    `));
+    const warns = m.issues.filter((i) => /passes without checking anything/.test(i.message));
+    assert.equal(warns.length, 1);
+    assert.match(warns[0].message, /Property "loose" reads as "\(\[\] Payment\) -> <> Done"/);
+    assert.match(warns[0].message, /put the brackets around the whole implication: \[\] \(Payment -> <> Done\)$/);
+    assert.equal(warns[0].line, 6);
+  });
+
   test('rejects transitions crossing directly into or out of a concurrent region', () => {
     const m = buildModel(parseSource(`
       stateDiagram-v2

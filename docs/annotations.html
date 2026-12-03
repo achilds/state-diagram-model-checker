@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Annotation Language Guide</title>
+<meta name="description" content="The model-checker annotation language: directives, variables, guards, actions and LTL properties written as comments in D2, Mermaid and PlantUML diagrams.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1l7 7-7 7-7-7z%27 fill=%27none%27 stroke=%27%233b5bdb%27 stroke-width=%272%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="logo" aria-hidden="true">◇</span>State Diagram Verifier</a>
+  <nav class="langs" aria-label="Guides">
+    <a href="annotations.html" aria-current="page">Annotation Language</a>
+    <a href="d2.html">D2</a>
+    <a href="mermaid.html">Mermaid</a>
+    <a href="plantuml.html">PlantUML</a>
+  </nav>
+  <span class="spacer"></span>
+  <a class="top-link" href="../about.html">About</a>
+  <a class="btn-link" href="../index.html">Open the checker</a>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav>
+<article>
+<h1>Model-checker Annotation Language in Comments</h1>
+<p class="lede">Everything the model checker needs beyond the drawing itself is written in comments, so the file stays a valid D2, Mermaid or PlantUML diagram that renders anywhere. Each annotation is a comment line that starts with <code>@</code>, using the language's own comment marker:</p>
+<div class="table-wrap">
+  <table>
+    <tr><th>Language</th><th>Comment marker</th><th>Example</th></tr>
+    <tr><td>D2</td><td><code>#</code></td><td><code># @final: Done</code></td></tr>
+    <tr><td>Mermaid</td><td><code>%%</code></td><td><code>%% @final: Done</code></td></tr>
+    <tr><td>PlantUML</td><td><code>'</code></td><td><code>' @final: Done</code></td></tr>
+  </table>
+</div>
+
+<h2 id="directives" data-short="Directives">Directives</h2>
+<div class="table-wrap">
+  <table>
+    <tr><th>Directive</th><th>Meaning</th></tr>
+    <tr><td><code>@initial: A, B</code></td><td>Where the machine starts (any one of the listed states). Mermaid and PlantUML usually don't need it, because <code>[*] --&gt; A</code> already says so. In D2, without it, the start is every state that nothing leads into, or the first state if there are none.</td></tr>
+    <tr><td><code>@final: Done, Cancelled</code></td><td>States where stopping is allowed. Without it, any state with no way out is reported as a deadlock. A final state may still have transitions out.</td></tr>
+    <tr><td><code>@var name: 0..5 = 1</code></td><td>Declares a variable for guards and actions (see below).</td></tr>
+    <tr><td><code>@ltl name: formula</code></td><td>A property that must hold on every run. The name is optional.</td></tr>
+    <tr><td><code>@concurrent: Car</code></td><td>D2 only: each container directly inside <code>Car</code> runs as a parallel region. Mermaid and PlantUML use their own <code>--</code> region separator instead.</td></tr>
+  </table>
+</div>
+<p><code>@start</code> and <code>@end</code> are accepted as other spellings of <code>@initial</code> and <code>@final</code>.</p>
+
+<h2 id="variables" data-short="Variables">Variables</h2>
+<div class="table-wrap">
+  <table>
+    <tr><th>Declaration</th><th>Type</th><th>Starts at</th></tr>
+    <tr><td><code>@var coins: 0..3</code></td><td>Integer range</td><td>The low end (0), or the value after <code>=</code>, as in <code>0..3 = 1</code></td></tr>
+    <tr><td><code>@var paid: bool</code></td><td>Boolean</td><td><code>false</code>, or <code>bool = true</code></td></tr>
+    <tr><td><code>@var mode: {idle, busy, off}</code></td><td>Enumeration</td><td>The first value, or <code>= busy</code></td></tr>
+  </table>
+</div>
+<p>Ranges are part of the check: if an action could push a variable outside its declared range, the <em>Variables stay in range</em> check fails and shows how.</p>
+
+<h2 id="guards-actions" data-short="Guards and actions">Guards and actions on transitions</h2>
+<p>Transition labels use the UML form <code>event [guard] / action, action</code>. Every part is optional.</p>
+<ul>
+  <li><strong>Event:</strong> just a name for the arrow. Nothing waits for it: whenever a transition is possible, the checker assumes it may happen, and explores every order in which things can happen.</li>
+  <li><strong>Guard</strong> <code>[coins &lt; 3]</code>: the transition can only be taken while the condition is true. <code>[else]</code> is taken when no other transition out of the same state is possible.</li>
+  <li><strong>Actions</strong> <code>/ coins++, paid = true</code>: assignments run when the transition is taken. Allowed forms are <code>x = e</code>, <code>x++</code>, <code>x--</code>, <code>x += e</code> and <code>x -= e</code>, separated by commas.</li>
+</ul>
+<p>Guard and action expressions can use variables, enumeration values, numbers, <code>true</code>/<code>false</code>, and state names, which are true while that state is active (useful between parallel regions). The operators are <code>! &amp;&amp; ||</code> (or <code>not and or</code>), <code>== != &lt; &lt;= &gt; &gt;=</code>, <code>+ - * / %</code> and parentheses. A single <code>=</code> inside a guard means <code>==</code>.</p>
+
+<h2 id="ltl" data-short="Properties (LTL)">Properties (LTL)</h2>
+<p>An <code>@ltl</code> formula uses state names (true while the machine is in that state), variable comparisons, and these temporal operators:</p>
+<div class="table-wrap">
+  <table>
+    <tr><th>Operator</th><th>Word form</th><th>Meaning</th></tr>
+    <tr><td><code>[]</code></td><td><code>always</code></td><td>From now on, at every step</td></tr>
+    <tr><td><code>&lt;&gt;</code></td><td><code>eventually</code></td><td>At some later step</td></tr>
+    <tr><td><code>U</code></td><td><code>until</code></td><td>The left side holds until the right side happens, and the right side must happen</td></tr>
+    <tr><td><code>W</code></td><td><code>weakuntil</code></td><td>Like <code>U</code>, but the right side may never happen</td></tr>
+    <tr><td><code>-&gt;</code> <code>&lt;-&gt;</code></td><td><code>implies</code> <code>equivalent</code></td><td>Implication and equivalence</td></tr>
+    <tr><td><code>! &amp;&amp; ||</code></td><td><code>not and or</code></td><td>Logical operators</td></tr>
+  </table>
+</div>
+<p>Common patterns:</p>
+<div class="table-wrap">
+  <table>
+    <tr><th>In words</th><th>Formula</th></tr>
+    <tr><td>B never happens</td><td><code>[] !B</code></td></tr>
+    <tr><td>Every A is eventually followed by B</td><td><code>[] (A -&gt; &lt;&gt; B)</code></td></tr>
+    <tr><td>B cannot happen until A has</td><td><code>!B W A</code></td></tr>
+    <tr><td>Never in A and B at the same time</td><td><code>[] !(A &amp;&amp; B)</code></td></tr>
+    <tr><td>While in B, x is greater than 1</td><td><code>[] (B -&gt; x &gt; 1)</code></td></tr>
+  </table>
+</div>
+<p>Avoid <code>X</code> (next): it counts the checker's internal steps, not your transitions. The checker also assumes no fairness, so a loop that is always possible (such as inserting coins forever) is a valid run unless a guard limits it.</p>
+
+<h2 id="precedence" data-short="Precedence">Operator precedence</h2>
+<p>When a formula has no brackets, operators higher in these tables bind more tightly: they take their operands first. Operators on the same row are read left to right. When in doubt, add brackets; they never hurt.</p>
+
+<h3>In guards and actions</h3>
+<div class="table-wrap">
+  <table>
+    <tr><th></th><th>Operators</th><th>Example</th><th>Is read as</th></tr>
+    <tr><td>Binds tightest</td><td><code>!</code> (<code>not</code>), unary <code>-</code></td><td><code>!paid == true</code></td><td><code>(!paid) == true</code></td></tr>
+    <tr><td></td><td><code>* / %</code></td><td><code>a + b * 2</code></td><td><code>a + (b * 2)</code></td></tr>
+    <tr><td></td><td><code>+ -</code></td><td><code>coins + 1 &lt; 3</code></td><td><code>(coins + 1) &lt; 3</code></td></tr>
+    <tr><td></td><td><code>&lt; &lt;= &gt; &gt;=</code></td><td><code>a &lt; b == ok</code></td><td><code>(a &lt; b) == ok</code></td></tr>
+    <tr><td></td><td><code>== != =</code></td><td><code>mode == eco &amp;&amp; on</code></td><td><code>(mode == eco) &amp;&amp; on</code></td></tr>
+    <tr><td></td><td><code>&amp;&amp;</code> (<code>and</code>)</td><td><code>a || b &amp;&amp; c</code></td><td><code>a || (b &amp;&amp; c)</code></td></tr>
+    <tr><td>Binds loosest</td><td><code>||</code> (<code>or</code>)</td><td></td><td></td></tr>
+  </table>
+</div>
+<p>This is the same order as C, Java and JavaScript. <code>!</code> applies only to what directly follows it, so to negate a comparison write <code>!(coins == 0)</code>, not <code>!coins == 0</code>.</p>
+
+<h3>In properties (LTL)</h3>
+<div class="table-wrap">
+  <table>
+    <tr><th></th><th>Operators</th><th>Example</th><th>Is read as</th></tr>
+    <tr><td>Binds tightest</td><td><code>! [] &lt;&gt; X</code></td><td><code>[] A -&gt; B</code></td><td><code>([] A) -&gt; B</code></td></tr>
+    <tr><td></td><td><code>U W V</code></td><td><code>A &amp;&amp; B U C</code></td><td><code>A &amp;&amp; (B U C)</code></td></tr>
+    <tr><td></td><td><code>&amp;&amp;</code></td><td><code>A &amp;&amp; B || C</code></td><td><code>(A &amp;&amp; B) || C</code></td></tr>
+    <tr><td></td><td><code>||</code></td><td><code>A || B -&gt; C</code></td><td><code>(A || B) -&gt; C</code></td></tr>
+    <tr><td>Binds loosest</td><td><code>-&gt; &lt;-&gt;</code></td><td><code>A -&gt; B -&gt; C</code></td><td><code>(A -&gt; B) -&gt; C</code></td></tr>
+  </table>
+</div>
+<p>Spin reads every two-sided operator left to right, including <code>-&gt;</code> and <code>U</code>: <code>A -&gt; B -&gt; C</code> is <code>(A -&gt; B) -&gt; C</code> and <code>A U B U C</code> is <code>(A U B) U C</code>. Many logic textbooks group these the other way, so bracket them explicitly. Comparisons such as <code>x &gt; 1</code> are clearest in brackets too: <code>[] (x &gt; 1)</code>.</p>
+
+<div class="callout no">
+  <span class="tag">Example</span>
+  <p><code>Payment -> Done <br>
+    Payment -> Cancelled <br>
+    @ltl [] Payment -&gt; &lt;&gt; Done</code>
+    <p> This read as <code>([] Payment) -&gt; &lt;&gt; Done</code>: The semantics of this check are, "if the machine stays in Payment for ever, it eventually reaches Done". Since no run stays in Payment forever, the property passes without checking anything. To say "whenever it is in Payment, it eventually reaches Done", put the brackets around the whole implication: <code>[] (Payment -&gt; &lt;&gt; Done)</code>. The checker warns when it sees the first form.</p>
+</div>
+
+<h2 id="example" data-short="Example">A complete example</h2>
+<figure class="ex">
+  <figcaption>A drinks machine in Mermaid: two coins buy a drink</figcaption>
+<pre>stateDiagram-v2
+    %% @var coins: 0..2
+    [*] --&gt; Idle
+    Idle --&gt; Idle : coin [coins &lt; 2] / coins++
+    Idle --&gt; Idle : refund [coins &gt; 0] / coins = 0
+    Idle --&gt; Vending : select [coins == 2] / coins = 0
+    Vending --&gt; Idle : dispense
+
+    %% --- model checking ---
+    %% @final: Idle
+    %% @ltl pay_first: !Vending W (coins == 2)
+    %% @ltl vend_returns: [] (Vending -&gt; &lt;&gt; Idle)</pre>
+</figure>
+<p>The variable, guards and actions stop a third coin and make <em>select</em> wait for payment, and both properties hold. Change <code>coins &lt; 2</code> to <code>coins &lt; 3</code> and the <em>Variables stay in range</em> check fails with the run that inserts a third coin. Each language's guide (<a href="d2.html">D2</a>, <a href="mermaid.html">Mermaid</a>, <a href="plantuml.html">PlantUML</a>) has runnable examples and the details for that language. In the verifier, the <em>Add a property</em> form writes <code>@ltl</code> lines for you.</p>
+
+<footer>Guides: <a href="annotations.html">Annotation Language</a> · <a href="d2.html">D2</a> · <a href="mermaid.html">Mermaid</a> · <a href="plantuml.html">PlantUML</a> · <a href="licenses.html">Licenses</a> · <a href="../index.html">Open the checker</a></footer>
+</article>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

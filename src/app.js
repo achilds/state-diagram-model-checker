@@ -30,6 +30,7 @@ const state = {
   model: null,
   results: new Map(), // check id -> check
   resultsFor: null, // model signature the results belong to
+  resultsBase: null, // the Promela model (without properties) the results were checked against
   running: false,
   selected: null, // { checkId, index }
   logs: [],
@@ -53,14 +54,46 @@ function onSourceChanged() {
     /* storage unavailable: fine */
   }
   state.model = buildModel(parseSource(editor.value));
-  if (state.resultsFor !== signature(state.model)) {
+  if (state.resultsFor !== signature(state.model) && !carryOverResults(state.model)) {
     state.results.clear();
     state.resultsFor = null;
+    state.resultsBase = null;
     state.selected = null;
   }
   suggestions = fixesActive ? computeSuggestions() : [];
   renderAll();
   scheduleDiagram();
+}
+
+/**
+ * Keep the results of the last run when only the properties changed (one was
+ * removed, added or renamed) and the state machine itself did not: the core
+ * checks still hold, and each property keeps its result if its formula is
+ * unchanged. Properties are numbered by position (p1, p2, …), so results are
+ * matched by formula, not by number. Returns false when they must be cleared.
+ */
+function carryOverResults(m) {
+  if (state.running || !state.results.size || state.resultsBase !== m.promelaBase) return false;
+  const kept = new Map();
+  const oldLtl = [...state.results.values()].filter((c) => c.kind === 'ltl');
+  for (const c of state.results.values()) if (c.kind !== 'ltl') kept.set(c.id, c);
+  const renamed = new Map(); // old check id -> new check id
+  for (const p of m.properties) {
+    if (p.error) continue;
+    const same = oldLtl.filter((c) => c.formula === p.formula && !renamed.has(c.id));
+    const old = same.find((c) => c.title === p.name) || same[0];
+    if (!old) continue;
+    const id = 'ltl:' + p.claim;
+    renamed.set(old.id, id);
+    kept.set(id, { ...old, id, title: p.name, line: p.line });
+  }
+  state.results = kept;
+  state.resultsFor = signature(m);
+  if (state.selected) {
+    const id = state.selected.checkId.startsWith('ltl:') ? renamed.get(state.selected.checkId) : state.selected.checkId;
+    state.selected = id && kept.has(id) ? { ...state.selected, checkId: id } : null;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -78,6 +111,8 @@ editor.addEventListener('paste', () => {
   fixesActive = true;
   rejected.clear();
   openFixes.clear();
+  // the last run's summary belongs to the old diagram; a run in progress keeps its status
+  if (!state.running) setStatus('Ctrl+Enter to run');
 });
 
 function computeSuggestions() {
@@ -315,6 +350,7 @@ function verifyNow() {
   state.running = true;
   state.results.clear();
   state.resultsFor = signature(m);
+  state.resultsBase = m.promelaBase;
   state.selected = null;
   state.logs = [];
   state.startedAt = performance.now();
@@ -444,11 +480,15 @@ function renderChecks() {
 }
 
 function renderCheck(c) {
-  const el = h('div', { class: 'check ' + c.status });
+  // during a run, a check without a result yet is being checked (or queued)
+  const checking = state.running && c.status === 'pending';
+  const el = h('div', { class: 'check ' + c.status + (checking ? ' checking' : ''), 'aria-busy': checking ? 'true' : null });
   el.append(
     h('div', { class: 'check-head' },
       h('span', { class: 'check-title' }, c.title),
-      h('span', { class: 'badge' }, BADGE[c.status]),
+      checking
+        ? h('span', { class: 'badge' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'checking')
+        : h('span', { class: 'badge' }, BADGE[c.status]),
       c.kind === 'ltl' && h('button', { class: 'icon-btn', title: 'Remove this property', 'aria-label': 'Remove property', onclick: () => removeLine(c.line) }, '✕'))
   );
   if (c.formula) {

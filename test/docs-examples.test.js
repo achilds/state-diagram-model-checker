@@ -61,10 +61,10 @@ describe('Built-in examples and documentation diagrams', () => {
     }
   });
 
-  for (const guide of ['docs/d2.html', 'docs/mermaid.html', 'docs/plantuml.html']) {
+  for (const [guide, min] of [['docs/d2.html', 8], ['docs/mermaid.html', 8], ['docs/plantuml.html', 8], ['docs/annotations.html', 1]]) {
     test(`every interactive example in ${guide} parses and compiles through Spin -a`, async () => {
       const figs = extractGuideFigures(guide);
-      assert.ok(figs.length >= 8, `Expected at least 8 examples in ${guide}, found ${figs.length}`);
+      assert.ok(figs.length >= min, `Expected at least ${min} examples in ${guide}, found ${figs.length}`);
       for (const fig of figs) {
         const m = buildModel(parseSource(fig.source));
         assert.ok(m.states.length > 0, `${guide} "${fig.caption}" produced 0 states`);

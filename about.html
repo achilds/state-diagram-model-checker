@@ -3,19 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>About · State Diagram Verifier</title>
 <meta name="description" content="About the State Diagram Verifier, created by Adam Childs.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1l7 7-7 7-7-7z%27 fill=%27none%27 stroke=%27%233b5bdb%27 stroke-width=%272%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="docs/guide.css">
 <style>
-  .about { max-width: 860px; margin: 0 auto; padding: 40px 16px 56px; flex: 1; }
-  .about h1 { font-size: 30px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
-  .about h2 { font-size: 20px; margin: 32px 0 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-  .about h3 { font-size: 16px; margin: 24px 0 10px; }
-  .about p { margin: 0 0 16px; }
-  .about ul { padding-left: 20px; margin: 0 0 16px; }
-  .about li { margin: 0 0 8px; }
-  .about .lede { color: var(--muted); font-size: 16px; }
   .arch-card {
     margin: 24px 0;
     padding: 16px;
@@ -35,111 +28,34 @@
   .footer-banner { flex: none; padding: 8px 16px; text-align: center; font-size: 12.5px; color: var(--muted); background: var(--surface); border-top: 1px solid var(--border); }
   .footer-banner a { color: var(--accent); font-weight: 600; }
   body { min-height: 100vh; display: flex; flex-direction: column; }
+  .layout { flex: 1; width: 100%; }
 </style>
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="index.html"><span class="logo" aria-hidden="true">◇</span>State Diagram Verifier</a>
+  <nav class="langs" aria-label="Guides">
+    <a href="docs/annotations.html">Annotation Language</a>
+    <a href="docs/d2.html">D2</a>
+    <a href="docs/mermaid.html">Mermaid</a>
+    <a href="docs/plantuml.html">PlantUML</a>
+  </nav>
   <span class="spacer"></span>
-  <a class="btn-link" href="index.html">Open the verifier</a>
+  <a class="top-link" href="about.html" aria-current="page">About</a>
+  <a class="btn-link" href="index.html">Open the checker</a>
 </header>
 
-<main class="about">
+<div class="layout">
+<nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav>
+<article class="about">
   <h1>About</h1>
-  <p class="lede">The State Diagram Verifier checks state-transition diagrams written in D2, Mermaid or PlantUML. It turns the diagram into a Promela model and runs it through Spin model checker.
-    I've added support for variables and property definition in comments (details below).  These allow the model checker to check custom properties you define (State A before B, never in both state A && B, var_value>1 when in state B, etc.)
+  <p class="lede">I've wanted this tool for a long time.  A checker for state-transition diagrams written in D2, Mermaid or PlantUML. It turns the diagram into a Promela model and runs it through Spin model checker.
+    I've added support for variables and property definition in comments (see the <a href="docs/annotations.html">Annotation Language</a> guide).  These allow the model checker to check custom properties you define (State A before B, never in both state A && B, var_value>1 when in state B, etc.)
 
   </p>
   <p>Verification is powered by <a href="https://spinroot.com/spin/whatispin.html" target="_blank" rel="noopener">Spin</a>, run within your browser.</p>
-  <p>Created by <strong>Adam Childs</strong>(<a href="https://www.linkedin.com/in/adamchilds/" target="_blank" rel="noopener">li</a>) of <a href="https://taventry.com" target="_blank" rel="noopener">Taventry</a>: a provider of turnkey private, local AI infrastructure for homes and family offices.</p>
+  <p>Created by <strong>Adam Childs</strong>(<a href="https://www.linkedin.com/in/adamchilds/" target="_blank" rel="noopener">li</a>) of <a href="https://taventry.com" target="_blank" rel="noopener">Taventry</a>: a provider of turnkey private, local AI solutions (software + hardware) for homes and family offices.</p>
 
-  <h2>Model-checker Annotation Language in Comments</h2>
-  <p>Everything the model checker needs beyond the drawing itself is written in comments, so the file stays a valid D2, Mermaid or PlantUML diagram that renders anywhere. Each annotation is a comment line that starts with <code>@</code>, using the language's own comment marker:</p>
-  <div class="table-wrap">
-    <table>
-      <tr><th>Language</th><th>Comment marker</th><th>Example</th></tr>
-      <tr><td>D2</td><td><code>#</code></td><td><code># @final: Done</code></td></tr>
-      <tr><td>Mermaid</td><td><code>%%</code></td><td><code>%% @final: Done</code></td></tr>
-      <tr><td>PlantUML</td><td><code>'</code></td><td><code>' @final: Done</code></td></tr>
-    </table>
-  </div>
-
-  <h3>Directives</h3>
-  <div class="table-wrap">
-    <table>
-      <tr><th>Directive</th><th>Meaning</th></tr>
-      <tr><td><code>@initial: A, B</code></td><td>Where the machine starts (any one of the listed states). Mermaid and PlantUML usually don't need it, because <code>[*] --&gt; A</code> already says so. In D2, without it, the start is every state that nothing leads into, or the first state if there are none.</td></tr>
-      <tr><td><code>@final: Done, Cancelled</code></td><td>States where stopping is allowed. Without it, any state with no way out is reported as a deadlock. A final state may still have transitions out.</td></tr>
-      <tr><td><code>@var name: 0..5 = 1</code></td><td>Declares a variable for guards and actions (see below).</td></tr>
-      <tr><td><code>@ltl name: formula</code></td><td>A property that must hold on every run. The name is optional.</td></tr>
-      <tr><td><code>@concurrent: Car</code></td><td>D2 only: each container directly inside <code>Car</code> runs as a parallel region. Mermaid and PlantUML use their own <code>--</code> region separator instead.</td></tr>
-    </table>
-  </div>
-  <p><code>@start</code> and <code>@end</code> are accepted as other spellings of <code>@initial</code> and <code>@final</code>.</p>
-
-  <h3>Variables</h3>
-  <div class="table-wrap">
-    <table>
-      <tr><th>Declaration</th><th>Type</th><th>Starts at</th></tr>
-      <tr><td><code>@var coins: 0..3</code></td><td>Integer range</td><td>The low end (0), or the value after <code>=</code>, as in <code>0..3 = 1</code></td></tr>
-      <tr><td><code>@var paid: bool</code></td><td>Boolean</td><td><code>false</code>, or <code>bool = true</code></td></tr>
-      <tr><td><code>@var mode: {idle, busy, off}</code></td><td>Enumeration</td><td>The first value, or <code>= busy</code></td></tr>
-    </table>
-  </div>
-  <p>Ranges are part of the check: if an action could push a variable outside its declared range, the <em>Variables stay in range</em> check fails and shows how.</p>
-
-  <h3>Guards and actions on transitions</h3>
-  <p>Transition labels use the UML form <code>event [guard] / action, action</code>. Every part is optional.</p>
-  <ul>
-    <li><strong>Event:</strong> just a name for the arrow. Nothing waits for it: whenever a transition is possible, the checker assumes it may happen, and explores every order in which things can happen.</li>
-    <li><strong>Guard</strong> <code>[coins &lt; 3]</code>: the transition can only be taken while the condition is true. <code>[else]</code> is taken when no other transition out of the same state is possible.</li>
-    <li><strong>Actions</strong> <code>/ coins++, paid = true</code>: assignments run when the transition is taken. Allowed forms are <code>x = e</code>, <code>x++</code>, <code>x--</code>, <code>x += e</code> and <code>x -= e</code>, separated by commas.</li>
-  </ul>
-  <p>Guard and action expressions can use variables, enumeration values, numbers, <code>true</code>/<code>false</code>, and state names, which are true while that state is active (useful between parallel regions). The operators are <code>! &amp;&amp; ||</code> (or <code>not and or</code>), <code>== != &lt; &lt;= &gt; &gt;=</code>, <code>+ - * / %</code> and parentheses. A single <code>=</code> inside a guard means <code>==</code>.</p>
-
-  <h3>Properties (LTL)</h3>
-  <p>An <code>@ltl</code> formula uses state names (true while the machine is in that state), variable comparisons, and these temporal operators:</p>
-  <div class="table-wrap">
-    <table>
-      <tr><th>Operator</th><th>Word form</th><th>Meaning</th></tr>
-      <tr><td><code>[]</code></td><td><code>always</code></td><td>From now on, at every step</td></tr>
-      <tr><td><code>&lt;&gt;</code></td><td><code>eventually</code></td><td>At some later step</td></tr>
-      <tr><td><code>U</code></td><td><code>until</code></td><td>The left side holds until the right side happens, and the right side must happen</td></tr>
-      <tr><td><code>W</code></td><td><code>weakuntil</code></td><td>Like <code>U</code>, but the right side may never happen</td></tr>
-      <tr><td><code>-&gt;</code> <code>&lt;-&gt;</code></td><td><code>implies</code> <code>equivalent</code></td><td>Implication and equivalence</td></tr>
-      <tr><td><code>! &amp;&amp; ||</code></td><td><code>not and or</code></td><td>Logical operators</td></tr>
-    </table>
-  </div>
-  <p>Common patterns:</p>
-  <div class="table-wrap">
-    <table>
-      <tr><th>In words</th><th>Formula</th></tr>
-      <tr><td>B never happens</td><td><code>[] !B</code></td></tr>
-      <tr><td>Every A is eventually followed by B</td><td><code>[] (A -&gt; &lt;&gt; B)</code></td></tr>
-      <tr><td>B cannot happen until A has</td><td><code>!B W A</code></td></tr>
-      <tr><td>Never in A and B at the same time</td><td><code>[] !(A &amp;&amp; B)</code></td></tr>
-      <tr><td>While in B, x is greater than 1</td><td><code>[] (B -&gt; x &gt; 1)</code></td></tr>
-    </table>
-  </div>
-  <p>Avoid <code>X</code> (next): it counts the checker's internal steps, not your transitions. The checker also assumes no fairness, so a loop that is always possible (such as inserting coins forever) is a valid run unless a guard limits it.</p>
-
-  <h3>A complete example</h3>
-  <figure class="ex">
-    <figcaption>A drinks machine in Mermaid: two coins buy a drink</figcaption>
-<pre>stateDiagram-v2
-    %% @var coins: 0..2
-    [*] --&gt; Idle
-    Idle --&gt; Idle : coin [coins &lt; 2] / coins++
-    Idle --&gt; Idle : refund [coins &gt; 0] / coins = 0
-    Idle --&gt; Vending : select [coins == 2] / coins = 0
-    Vending --&gt; Idle : dispense
-
-    %% --- model checking ---
-    %% @final: Idle
-    %% @ltl pay_first: !Vending W (coins == 2)
-    %% @ltl vend_returns: [] (Vending -&gt; &lt;&gt; Idle)</pre>
-  </figure>
-  <p>The variable, guards and actions stop a third coin and make <em>select</em> wait for payment, and both properties hold. Change <code>coins &lt; 2</code> to <code>coins &lt; 3</code> and the <em>Variables stay in range</em> check fails with the run that inserts a third coin. Each language's guide (<a href="docs/d2.html">D2</a>, <a href="docs/mermaid.html">Mermaid</a>, <a href="docs/plantuml.html">PlantUML</a>) has runnable examples and the details for that language. In the verifier, the <em>Add a property</em> form writes <code>@ltl</code> lines for you.</p>
   <h2>Implementation Architecture</h2>
   <p>Everything runs locally in your browser with no server-side component. Verification happens in two stages: first translating the diagram source into a Promela model, then compiling and running Spin inside a Web Worker.</p>
 
@@ -267,8 +183,11 @@
     <li><strong>Diagram code → Promela:</strong> <code>src/source.js</code> detects the diagram language. PlantUML is rewritten line-for-line into Mermaid (<code>src/plantumlparse.js</code>) and parsed alongside native Mermaid (<code>src/mermaidparse.js</code>) or D2 (<code>src/d2parse.js</code>) into a unified graph of states, transitions, composite regions, and fork/join pairs. <code>src/directives.js</code> and <code>src/expr.js</code> extract <code>@initial</code>, <code>@final</code>, <code>@var</code>, <code>@ltl</code>, and <code>@concurrent</code> comments plus UML <code>event [guard] / action</code> labels. <code>src/model.js</code> then emits Promela (<code>model.pml</code>) with one <code>active proctype</code> per region, atomic <code>d_step</code> transitions, variable range assertions, a <code>watchdog()</code> process for deadlock detection, and LTL <code>never</code> claims.</li>
     <li><strong>Running Spin in the browser:</strong> A Web Worker (<code>src/worker.js</code>) orchestrates <code>src/engine.js</code> over a lightweight WASI Preview1 host and virtual filesystem (<code>src/wasi.js</code>). First, <code>vendor/spin.wasm</code> (<code>spin -a model.pml</code>) translates the Promela model into C verifier files (<code>pan.c</code>). Next, YoWASP Clang/LLD (<code>vendor/clang</code>) compiles <code>pan.c</code> into <code>pan.wasm</code> (cached between runs). Finally, <code>pan.wasm</code> runs exhaustive state-space searches for reachability, deadlocks, variable ranges, and LTL acceptance cycles; any failing <code>.trail</code> file is replayed via <code>spin -t model.pml</code> so <code>src/app.js</code> can list the steps and highlight them on the rendered SVG.</li>
   </ul>
-</main>
+</article>
+</div>
 
+
+<script src="about.js"></script>
 <footer class="footer-banner">
   Verification powered by <a href="https://spinroot.com/spin/whatispin.html" target="_blank" rel="noopener">Spin</a> (BSD 3-Clause, Copyright &copy; 2016&ndash;2020 Gerard J. Holzmann) &middot; <a href="docs/licenses.html" target="_blank" rel="noopener">License &amp; Notices</a>
 </footer>
