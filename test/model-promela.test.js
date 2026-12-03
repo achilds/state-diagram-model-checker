@@ -79,6 +79,35 @@ describe('model.js: Promela generation and Spin -a validation', () => {
     assert.ok(unpaired.issues.some((i) => /read as alternatives, not parallel/.test(i.message)));
   });
 
+  test('a fork inside a composite stays parallel when the composite has its own exits', async () => {
+    const m = buildModel(parseSource(`
+      stateDiagram-v2
+        [*] --> ESTABLISHED
+        ESTABLISHED --> CLOSING : FIN
+        state CLOSING {
+          state C_FORK <<fork>>
+          state C_JOIN <<join>>
+          [*] --> C_FORK
+          C_FORK --> C_ACK
+          C_FORK --> C_WAIT
+          C_ACK --> C_JOIN
+          C_WAIT --> C_JOIN
+          C_JOIN --> [*]
+        }
+        CLOSING --> TIME_WAIT
+        CLOSING --> CLOSED : RST
+        TIME_WAIT --> CLOSED : timeout
+        CLOSED --> [*]
+    `));
+    assert.deepEqual(m.issues, []);
+    assert.equal(m.concurrent, true);
+    const out = m.transitions.filter((t) => t.src.id === 'C_FORK').map((t) => `${t.dst.id}:${t.label}:${t.completion}`).sort();
+    // RST leaves the parallel branches from anywhere; TIME_WAIT once both finish
+    assert.deepEqual(out, ['CLOSED:RST:false', 'TIME_WAIT::true']);
+    assert.ok(!m.transitions.some((t) => t.label === 'RST' && t.src.id !== 'C_FORK'), 'no RST copies left on the branch states');
+    await assertSpinAccepts(m.promelaBase, 'fork inside a composite with exits');
+  });
+
   test('rejects transitions crossing directly into or out of a concurrent region', () => {
     const m = buildModel(parseSource(`
       stateDiagram-v2

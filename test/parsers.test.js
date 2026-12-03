@@ -190,4 +190,23 @@ describe('plantumlparse.js', () => {
     assert.deepEqual(g.implicit.initial, ['Idle']);
     assert.equal(g.nodes.has('s'), false);
   });
+
+  test('drops description lines on composite states from the Mermaid translation', () => {
+    const src = [
+      '@startuml',
+      'Busy : entry / start timer', // before the composite is declared
+      'state "Busy state" as Busy {',
+      '  [*] --> Working',
+      '  Working : do / work',
+      '}',
+      'Busy : exit / stop timer', // and after
+      '[*] --> Busy',
+      '@enduml',
+    ].join('\n');
+    const { mermaid } = plantumlToMermaid(src);
+    const lines = mermaid.split('\n');
+    assert.equal(lines.length, src.split('\n').length, 'line numbers are kept');
+    assert.ok(!lines.some((l) => /^Busy\s*:/.test(l)), 'composite descriptions removed');
+    assert.ok(lines.some((l) => /Working : do \/ work/.test(l)), 'leaf descriptions kept');
+  });
 });

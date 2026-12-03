@@ -13,7 +13,7 @@
 // in a final state: that is the deadlock check.
 
 import { nodeKey, shortLabel } from './d2parse.js';
-import { splitLabel, parseExpr, parseActions, parseVarSpec } from './expr.js';
+import { splitLabel, parseExpr, parseActions, splitActions, parseAction, parseVarSpec } from './expr.js';
 
 export const MODEL_FILE = 'model.pml';
 
@@ -222,7 +222,22 @@ export function buildModel(graph) {
       try {
         t.actions = parseActions(t.actionText, vars, resolve);
       } catch (err) {
-        warn(`Action "/ ${t.actionText}" on ${where(t)} is not applied: ${err.message}.`, t.line);
+        // apply the parts that are valid assignments; the rest (often plain
+        // descriptions such as "send ACK") are reported and skipped
+        const ok = [], bad = [];
+        for (const part of splitActions(t.actionText)) {
+          try {
+            ok.push(parseAction(part, vars, resolve));
+          } catch (e) {
+            bad.push(e.message);
+          }
+        }
+        if (ok.length) {
+          t.actions = ok;
+          warn(`Part of the action "/ ${t.actionText}" on ${where(t)} is not applied: ${bad.join('; ')}. The other assignments are applied.`, t.line);
+        } else {
+          warn(`Action "/ ${t.actionText}" on ${where(t)} is not applied: ${err.message}.`, t.line);
+        }
       }
     }
   }
@@ -315,6 +330,9 @@ export function buildModel(graph) {
     lang: graph.lang || 'd2', renderSource: graph.renderSource || null, stmtCount: graph.stmtCount || 0,
     states, transitions, regions, vars: [...vars.values()], initial, final, initialAuto, initialSource, finalSource,
     issues, properties, concurrent: regions.length > 1,
+    // true when a name in a guard or action means something (a variable, a
+    // value or a state); used to find undeclared variables
+    knownName: (name) => resolve(name, false) != null,
   };
   Object.assign(model, generatePromela(model, enabled, at, completionCond));
   return model;
@@ -337,8 +355,16 @@ function pairForks(nodes, edges, ocRegions, warn) {
     let progress = false;
     for (const f of forks) {
       if (done.has(f.key)) continue;
-      const outs = live().filter((e) => e.src === f.key);
-      const result = walkBranches(f, outs, live(), nodes, done);
+      // A transition out of a composite around the fork ("CLOSING --> CLOSED : RST")
+      // is copied onto every state inside it, the fork included. Those copies are
+      // not part of the branches: once paired, the fork's own copy leaves the
+      // concurrent state from wherever the branches are.
+      const inherited = (e) => e.origSrc !== undefined && e.origSrc !== e.src;
+      const copyKey = (e) => [e.origSrc, e.line, e.label || '', e.dst].join('\u0000');
+      const around = new Set(live().filter((e) => e.src === f.key && inherited(e)).map(copyKey));
+      const own = (e) => !(inherited(e) && around.has(copyKey(e)));
+      const outs = live().filter((e) => e.src === f.key && own(e));
+      const result = walkBranches(f, outs, live().filter(own), nodes, done);
       if (result === 'later') continue;
       done.add(f.key);
       progress = true;
@@ -347,6 +373,8 @@ function pairForks(nodes, edges, ocRegions, warn) {
         continue;
       }
       const { join, branches } = result;
+      const inside = new Set([join.key, ...branches.flatMap((b) => [...b.states])]);
+      for (const e of live()) if (!own(e) && inside.has(e.src)) e.dropped = true;
       nodes.set(join.key, { ...join, paired: true });
       pairedJoins.set(join.key, f.key);
       for (const e of outs) {

@@ -187,6 +187,11 @@ export function parseExpr(text, resolve) {
  * variable. Returns [{ v, promela }]; throws on errors.
  */
 export function parseActions(text, vars, resolve) {
+  return splitActions(text).map((p) => parseAction(p, vars, resolve));
+}
+
+/** Split an action list at top-level commas and semicolons. */
+export function splitActions(text) {
   const parts = [];
   let depth = 0, inQuote = false, start = 0;
   for (let k = 0; k <= text.length; k++) {
@@ -199,28 +204,31 @@ export function parseActions(text, vars, resolve) {
       start = k + 1;
     }
   }
-  return parts.map((p) => {
-    const m = /^([A-Za-z_]\w*)\s*(\+\+|--|\+=|-=|:=|=)\s*(.*)$/.exec(p);
-    if (!m) throw new Error(`"${p}" is not an assignment`);
-    const v = vars.get(m[1]);
-    if (!v) throw new Error(`"${m[1]}" is not a declared @var`);
-    const target = `v_${v.name}`;
-    if (m[2] === '++' || m[2] === '--') {
-      if (m[3].trim()) throw new Error(`unexpected "${m[3].trim()}" after ${m[2]}`);
-      if (v.type === 'bool') throw new Error(`"${v.name}" is bool; assign true or false instead of ${m[2]}`);
-      return { v, promela: `${target} = ${target} ${m[2][0]} 1` };
-    }
-    const rhsResolve = v.type === 'enum'
-      ? (name, quoted, ctx) => resolve(name, quoted, { ...ctx, inComparison: true })
-      : resolve;
-    const rhs = parseExpr(m[3], rhsResolve);
-    if (m[2] === '+=' || m[2] === '-=') {
-      if (v.type === 'bool') throw new Error(`"${v.name}" is bool; assign true or false instead of ${m[2]}`);
-      return { v, promela: `${target} = ${target} ${m[2][0]} ${rhs}` };
-    }
-    if (v.type === 'bool' && rhs !== '(0)' && rhs !== '(1)') {
-      return { v, promela: `${target} = ((${rhs}) != 0)` };
-    }
-    return { v, promela: `${target} = ${rhs}` };
-  });
+  return parts;
+}
+
+/** Parse one assignment ("x = 1", "y++"). Returns { v, promela }; throws on errors. */
+export function parseAction(p, vars, resolve) {
+  const m = /^([A-Za-z_]\w*)\s*(\+\+|--|\+=|-=|:=|=)\s*(.*)$/.exec(p);
+  if (!m) throw new Error(`"${p}" is not an assignment`);
+  const v = vars.get(m[1]);
+  if (!v) throw new Error(`"${m[1]}" is not a declared @var`);
+  const target = `v_${v.name}`;
+  if (m[2] === '++' || m[2] === '--') {
+    if (m[3].trim()) throw new Error(`unexpected "${m[3].trim()}" after ${m[2]}`);
+    if (v.type === 'bool') throw new Error(`"${v.name}" is bool; assign true or false instead of ${m[2]}`);
+    return { v, promela: `${target} = ${target} ${m[2][0]} 1` };
+  }
+  const rhsResolve = v.type === 'enum'
+    ? (name, quoted, ctx) => resolve(name, quoted, { ...ctx, inComparison: true })
+    : resolve;
+  const rhs = parseExpr(m[3], rhsResolve);
+  if (m[2] === '+=' || m[2] === '-=') {
+    if (v.type === 'bool') throw new Error(`"${v.name}" is bool; assign true or false instead of ${m[2]}`);
+    return { v, promela: `${target} = ${target} ${m[2][0]} ${rhs}` };
+  }
+  if (v.type === 'bool' && rhs !== '(0)' && rhs !== '(1)') {
+    return { v, promela: `${target} = ((${rhs}) != 0)` };
+  }
+  return { v, promela: `${target} = ${rhs}` };
 }

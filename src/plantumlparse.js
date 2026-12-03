@@ -23,7 +23,7 @@ export const plantKey = (name) => {
   return s || '_';
 };
 
-const ARROW = /^(\[\*\]|"[^"]*"|[\w.]+)(?:\[H\*?\])?\s*(<)?([-.=]+(?:\[[^\]]*\])?(?:left|right|up|down|le|ri|do|l|r|u|d)?(?:\[[^\]]*\])?[-.=]*)(>)?\s*(\[\*\]|"[^"]*"|[\w.]+)(\[H\*?\])?(?:\s*<<[^>]*>>)?(?:\s*#\S+)?\s*(?::\s*(.*))?$/;
+export const ARROW = /^(\[\*\]|"[^"]*"|[\w.]+)(?:\[H\*?\])?\s*(<)?([-.=]+(?:\[[^\]]*\])?(?:left|right|up|down|le|ri|do|l|r|u|d)?(?:\[[^\]]*\])?[-.=]*)(>)?\s*(\[\*\]|"[^"]*"|[\w.]+)(\[H\*?\])?(?:\s*<<[^>]*>>)?(?:\s*#\S+)?\s*(?::\s*(.*))?$/;
 const IGNORE = /^(skinparam\b|hide\b|show\b|scale\b|title\b|caption\b|header\b|footer\b|center\s+header\b|right\s+footer\b|left\s+header\b|!|allowmixing\b|set\s|mainframe\b|sprite\b|style\b)/i;
 const BLOCKS = [
   [/^skinparam\b.*\{$/i, /^\}$/],
@@ -200,6 +200,22 @@ export function plantumlToMermaid(text) {
     }
     warn('line:' + line, `Line not understood, ignored: ${s.slice(0, 60)}`, line);
     out.push('');
+  }
+
+  // PlantUML lets a composite state carry description lines ("Busy : entry /
+  // x"), but Mermaid rejects them ("Group nodes can only have label"). They are
+  // display text only, so blank them (keeping line numbers) wherever the
+  // composite is declared, before or after its description.
+  const composites = new Set();
+  for (const l of out) {
+    const c = /^state\s+(?:"[^"]*"\s+as\s+)?([\w.]+)\s*\{$/.exec(l);
+    if (c) composites.add(c[1]);
+  }
+  if (composites.size) {
+    for (let k = 0; k < out.length; k++) {
+      const d = /^([\w.]+)\s*:/.exec(out[k]);
+      if (d && composites.has(d[1])) out[k] = '';
+    }
   }
 
   if (!started) warnings.unshift({ line: 1, message: 'Expected "@startuml" before the diagram.' });

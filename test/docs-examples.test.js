@@ -34,7 +34,7 @@ function extractGuideFigures(relPath) {
 }
 
 describe('Built-in examples and documentation diagrams', () => {
-  test('all 7 built-in examples in src/examples.js compile cleanly through Spin -a', async () => {
+  test('all built-in examples in src/examples.js compile cleanly through Spin -a', async () => {
     for (const ex of EXAMPLES) {
       let src;
       if (ex.name.includes('agent.d2')) {

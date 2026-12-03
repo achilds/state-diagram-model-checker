@@ -116,10 +116,37 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(280px, 30%) minmax(0, 1fr) 360px;
+  grid-template-columns: var(--source-w, minmax(280px, 30%)) minmax(0, 1fr) 360px;
   gap: 1px;
   background: var(--border);
 }
+
+/* drag handle on the source pane's right edge */
+.pane-source { position: relative; }
+.resizer {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  width: 9px;
+  height: 100%;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.resizer:hover::after, .resizer.dragging::after, .resizer:focus-visible::after { background: var(--accent); }
+.resizer:focus-visible { outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
+body.resizing iframe, body.resizing .viewport { pointer-events: none; }
 .pane { background: var(--surface); min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 
 /* ---- source pane ---- */
@@ -151,13 +178,58 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-
   overflow: auto;
 }
 #editor:focus-visible { outline: none; }
-.issues { max-height: 30%; overflow: auto; border-top: 1px solid var(--border); }
+/* editor lines briefly highlighted after a fix is applied */
+.editor-wrap { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.line-flash-layer { position: absolute; top: 0; left: 0; right: 0; height: 0; pointer-events: none; }
+.line-flash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-left: 3px solid var(--accent);
+  animation: line-flash 2.2s ease-out forwards;
+}
+@keyframes line-flash {
+  0%, 45% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line-flash { animation: none; }
+}
+
+.issues { max-height: 40%; overflow: auto; border-top: 1px solid var(--border); }
 .issues:empty { display: none; }
-.issues li { padding: 6px 14px; font-size: 12.5px; cursor: pointer; display: flex; gap: 8px; }
-.issues li:hover { background: var(--surface-2); }
-.issues .lvl-warn::before { content: "▲"; color: var(--warn); }
-.issues .lvl-error::before { content: "●"; color: var(--fail); }
+.issues li { font-size: 12.5px; }
+.issues .issue-row { padding: 6px 14px; cursor: pointer; display: flex; gap: 8px; }
+.issues .issue-row:hover { background: var(--surface-2); }
+.issues .lvl-warn > .issue-row::before { content: "▲"; color: var(--warn); }
+.issues .lvl-error > .issue-row::before { content: "●"; color: var(--fail); }
+.issues .lvl-info > .issue-row::before { content: "◆"; color: var(--accent); }
 .issues .ln { color: var(--muted); font-family: var(--mono); white-space: nowrap; }
+/* a suggested fix under the issue it fixes */
+.fix { margin: 0 14px 6px 36px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
+.fix summary { cursor: pointer; padding: 5px 8px; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; list-style: none; }
+.fix summary::-webkit-details-marker { display: none; }
+.fix summary::before { content: "▸"; color: var(--accent); }
+.fix[open] summary::before { content: "▾"; }
+.fix summary strong { color: var(--accent); }
+.fix-title { color: var(--muted); }
+.fix-body { padding: 0 8px 8px; }
+.fix-detail { margin: 0 0 6px; color: var(--muted); }
+.fix pre {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: 12px/1.45 var(--mono);
+  overflow-x: auto;
+  white-space: pre;
+}
+.fix .add { color: var(--pass); }
+.fix .del { color: var(--fail); }
+.fix pre .ln { color: var(--muted); }
+.fix-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .panel-note { color: var(--muted); font-size: 12.5px; padding: 8px 14px; }
 .code {
   flex: 1;
@@ -305,6 +377,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-
 @media (max-width: 1100px) {
   body { height: auto; }
   .layout { grid-template-columns: 1fr; }
+  .resizer { display: none; }
   .pane-source { height: 60vh; }
   .pane-diagram { height: 70vh; }
   .tagline { display: none; }

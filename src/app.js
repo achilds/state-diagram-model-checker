@@ -4,6 +4,7 @@ import { parseSource } from './source.js';
 import { DIRECTIVE_LINE } from './directives.js';
 import { buildModel, walkTrace, leafStates, formatVars, isLtlOperator } from './model.js';
 import { EXAMPLES } from './examples.js';
+import { suggestFor, applyWithChanges, previewSuggestion, matchFixes } from './suggest.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'd2-model-checker:source';
@@ -40,6 +41,7 @@ const signature = (m) => m.promelaWith(m.properties.filter((p) => !p.error)) + '
 // Source editing
 
 function setSource(text) {
+  fixesActive = false;
   editor.value = text;
   onSourceChanged();
 }
@@ -56,8 +58,121 @@ function onSourceChanged() {
     state.resultsFor = null;
     state.selected = null;
   }
+  suggestions = fixesActive ? computeSuggestions() : [];
   renderAll();
   scheduleDiagram();
+}
+
+// ---------------------------------------------------------------------------
+// Suggested fixes, offered once a diagram is pasted: undeclared variables
+// (typed from how they are used), decimals scaled to whole numbers, and
+// PlantUML history replaced by a resume variable. Each one is shown under the
+// issue it fixes and is applied or rejected on its own.
+
+let fixesActive = false; // set by a paste, cleared by loading an example or Clear
+let suggestions = [];
+const rejected = new Set(); // suggestion ids the user turned down
+const openFixes = new Set(); // "id@line" of the fix sections left open
+
+editor.addEventListener('paste', () => {
+  fixesActive = true;
+  rejected.clear();
+  openFixes.clear();
+});
+
+function computeSuggestions() {
+  try {
+    return suggestFor(editor.value, state.model).filter((s) => !rejected.has(s.id));
+  } catch (e) {
+    console.warn('suggestions failed', e);
+    return [];
+  }
+}
+
+function renderPreview(s) {
+  const pre = h('pre');
+  for (const c of previewSuggestion(editor.value, s, state.model.lang)) {
+    if (c.before !== null) {
+      pre.append(h('span', { class: 'ln' }, `line ${c.line}\n`), h('span', { class: 'del' }, `- ${c.before}\n`));
+    } else {
+      pre.append(h('span', { class: 'ln' }, 'added below the header\n'));
+    }
+    for (const l of c.after.split('\n')) pre.append(h('span', { class: 'add' }, `+ ${l}\n`));
+  }
+  return pre;
+}
+
+function renderFix(s, line) {
+  const key = `${s.id}@${line}`;
+  return h('details', {
+    class: 'fix',
+    open: openFixes.has(key),
+    ontoggle: (e) => (e.target.open ? openFixes.add(key) : openFixes.delete(key)),
+  },
+  h('summary', {}, h('strong', {}, 'Suggested Fix'), h('span', { class: 'fix-title' }, s.title)),
+  h('div', { class: 'fix-body' },
+    h('p', { class: 'fix-detail' }, s.detail),
+    renderPreview(s),
+    h('div', { class: 'fix-actions' },
+      h('button', { class: 'btn small primary', onclick: () => applyFix(s.id) }, 'Apply'),
+      h('button', { class: 'btn small', onclick: () => rejectFix(s.id) }, 'Reject'),
+      h('span', { class: 'muted' }, 'Ctrl+Z in the editor undoes an apply.'))));
+}
+
+function rejectFix(id) {
+  rejected.add(id);
+  suggestions = suggestions.filter((s) => s.id !== id);
+  renderIssues();
+}
+
+function applyFix(id) {
+  // bring the model up to date with any typing still waiting to be parsed
+  if (inputTimer) {
+    clearTimeout(inputTimer);
+    inputTimer = 0;
+    onSourceChanged();
+  }
+  const s = suggestions.find((x) => x.id === id);
+  if (!s) return;
+  const { text, changed } = applyWithChanges(editor.value, suggestions, new Set([id]), state.model.lang);
+  openFixes.clear();
+  // replace through the editor so Ctrl+Z can undo it
+  editor.focus();
+  editor.select();
+  if (!document.execCommand || !document.execCommand('insertText', false, text)) editor.value = text;
+  clearTimeout(inputTimer);
+  inputTimer = 0;
+  onSourceChanged();
+  flashLines(changed);
+}
+
+// Briefly highlight editor lines (0-based) and scroll the first into view.
+// The editor does not wrap lines, so line k sits at padding + k * line height.
+const flash = h('div', { class: 'line-flash-layer', 'aria-hidden': 'true' });
+editor.after(flash);
+editor.addEventListener('scroll', () => {
+  flash.style.transform = `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`;
+});
+let flashTimer = 0;
+
+function flashLines(idxs) {
+  if (!idxs.length) return;
+  showTab('d2');
+  const cs = getComputedStyle(editor);
+  let lh = parseFloat(cs.lineHeight) || 19;
+  if (lh < 4) lh *= parseFloat(cs.fontSize) || 12.5; // a unitless ratio such as 1.55
+  const top = parseFloat(cs.paddingTop) || 0;
+  const first = idxs[0];
+  let start = 0;
+  const lines = editor.value.split('\n');
+  for (let k = 0; k < first; k++) start += lines[k].length + 1;
+  editor.setSelectionRange(start, start);
+  editor.scrollTop = Math.max(0, top + (first - 3) * lh);
+  editor.scrollLeft = 0;
+  flash.replaceChildren(...idxs.map((k) => h('div', { class: 'line-flash', style: `top:${top + k * lh}px;height:${lh}px` })));
+  flash.style.transform = `translate(0px, ${-editor.scrollTop}px)`;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => flash.replaceChildren(), 2200);
 }
 
 let inputTimer = 0;
@@ -283,11 +398,17 @@ function renderAll() {
 }
 
 function renderIssues() {
-  const ul = $('issues');
-  ul.replaceChildren(
-    ...state.model.issues.map((i) =>
-      h('li', { class: 'lvl-' + i.level, onclick: () => goToLine(i.line) },
-        h('span', { class: 'ln' }, 'line ' + i.line), h('span', {}, i.message)))
+  const issues = state.model.issues;
+  const { byIssue, unmatched } = matchFixes(issues, suggestions);
+  const row = (i, fixes) =>
+    h('li', { class: 'lvl-' + i.level },
+      h('div', { class: 'issue-row', onclick: () => goToLine(i.line) },
+        h('span', { class: 'ln' }, 'line ' + i.line), h('span', {}, i.message)),
+      fixes.map((s) => renderFix(s, i.line)));
+  $('issues').replaceChildren(
+    ...issues.map((i, k) => row(i, byIssue.get(k) || [])),
+    // a fix with no warning of its own (rare) still gets a row
+    ...unmatched.map((s) => row({ level: 'info', line: s.lines[0] || 1, message: s.title }, [s])),
   );
 }
 
@@ -606,9 +727,18 @@ async function renderDiagram() {
   }
 }
 
-function showSvg(text, lang) {
+// Mermaid's HTML labels (multi-line state descriptions, notes) contain HTML
+// such as an unclosed <br>, which is not well-formed XML. If the strict SVG
+// parse fails, parse it as HTML instead, which handles inline SVG.
+function parseSvg(text) {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-  const svg = doc.documentElement;
+  const root = doc.documentElement;
+  if (root && root.nodeName.toLowerCase() === 'svg' && !doc.querySelector('parsererror')) return root;
+  return new DOMParser().parseFromString(text, 'text/html').querySelector('svg');
+}
+
+function showSvg(text, lang) {
+  const svg = parseSvg(text);
   if (!svg || svg.nodeName.toLowerCase() !== 'svg') throw new Error('the renderer returned no SVG');
   const vb = (svg.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
   const w = vb.length === 4 && vb[2] > 0 ? vb[2] : parseFloat(svg.getAttribute('width')) || 800;
@@ -861,6 +991,85 @@ $('clear-source').addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Resizable source pane: drag the handle on its right edge (or focus it and
+// use the arrow keys); double-click resets. The width is remembered locally.
+
+const WIDTH_KEY = 'd2-model-checker:source-width';
+const layout = document.querySelector('.layout');
+const resizer = $('source-resizer');
+const SOURCE_MIN = 240; // px
+const DIAGRAM_MIN = 280; // px left for the diagram pane
+let sourceWidth = null; // px chosen by the user, or null for the default
+
+function clampSourceWidth(px) {
+  const checksW = layout.lastElementChild.getBoundingClientRect().width || 360;
+  const max = layout.clientWidth - checksW - DIAGRAM_MIN - 2;
+  return Math.round(Math.max(SOURCE_MIN, Math.min(px, max)));
+}
+function applySourceWidth() {
+  if (sourceWidth === null) {
+    layout.style.removeProperty('--source-w');
+  } else {
+    layout.style.setProperty('--source-w', clampSourceWidth(sourceWidth) + 'px');
+  }
+  const now = Math.round(layout.firstElementChild.getBoundingClientRect().width);
+  resizer.setAttribute('aria-valuenow', String(now));
+}
+function setSourceWidth(px, save = true) {
+  sourceWidth = px === null ? null : clampSourceWidth(px);
+  applySourceWidth();
+  if (!save) return;
+  try {
+    if (sourceWidth === null) localStorage.removeItem(WIDTH_KEY);
+    else localStorage.setItem(WIDTH_KEY, String(sourceWidth));
+  } catch {
+    /* storage unavailable: fine */
+  }
+}
+
+resizer.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  resizer.setPointerCapture(e.pointerId);
+  resizer.classList.add('dragging');
+  document.body.classList.add('resizing');
+  const left = layout.getBoundingClientRect().left;
+  const move = (ev) => setSourceWidth(ev.clientX - left, false);
+  const end = () => {
+    resizer.removeEventListener('pointermove', move);
+    resizer.removeEventListener('pointerup', end);
+    resizer.removeEventListener('pointercancel', end);
+    resizer.classList.remove('dragging');
+    document.body.classList.remove('resizing');
+    if (sourceWidth !== null) setSourceWidth(sourceWidth); // save once, at the end
+  };
+  resizer.addEventListener('pointermove', move);
+  resizer.addEventListener('pointerup', end);
+  resizer.addEventListener('pointercancel', end);
+});
+resizer.addEventListener('dblclick', () => setSourceWidth(null));
+resizer.addEventListener('keydown', (e) => {
+  const step = e.shiftKey ? 80 : 20;
+  const cur = layout.firstElementChild.getBoundingClientRect().width;
+  if (e.key === 'ArrowLeft') setSourceWidth(cur - step);
+  else if (e.key === 'ArrowRight') setSourceWidth(cur + step);
+  else if (e.key === 'Home') setSourceWidth(SOURCE_MIN);
+  else if (e.key === 'Enter') setSourceWidth(null);
+  else return;
+  e.preventDefault();
+});
+// keep the remembered width within bounds when the window is resized
+window.addEventListener('resize', applySourceWidth);
+
+try {
+  const saved = Number(localStorage.getItem(WIDTH_KEY));
+  if (saved > 0) sourceWidth = saved;
+} catch {
+  /* ignore */
+}
+applySourceWidth();
+
+// ---------------------------------------------------------------------------
 // Examples and startup
 
 const picker = $('example');
@@ -906,4 +1115,6 @@ if (initial === null) {
     /* ignore */
   }
 }
-setSource(initial && initial.trim() ? initial : await EXAMPLES[0].load());
+// with nothing saved, start on the Car example
+const DEFAULT_EXAMPLE = EXAMPLES.find((e) => e.name.startsWith('Car')) || EXAMPLES[0];
+setSource(initial && initial.trim() ? initial : await DEFAULT_EXAMPLE.load());

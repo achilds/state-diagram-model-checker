@@ -34,7 +34,8 @@ export function parseDirective(body, line, directives) {
   } else if (kind === 'ltl') {
     if (rest) directives.ltl.push({ name: m[2] || null, formula: rest, line });
   } else if (kind === 'var') {
-    directives.vars.push({ name: m[2] || null, spec: rest, line });
+    // a note may follow the spec as another comment: "@var t: 0..400 ' scaled up by 10"
+    directives.vars.push({ name: m[2] || null, spec: rest.replace(/\s+(?:#|%%|'|\/\/).*$/, ''), line });
   } else if (kind === 'concurrent') {
     directives.concurrent.push(...list());
   }

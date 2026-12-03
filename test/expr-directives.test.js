@@ -17,6 +17,14 @@ describe('directives.js', () => {
     assert.equal(DIRECTIVE_LINE.test('# plain comment'), false);
   });
 
+  test('a comment after an @var spec is not part of it', () => {
+    const d = newDirectives();
+    parseDirective("@var t: 0..400 ' scaled up by 10", 1, d);
+    parseDirective('@var u: 0..4 %% note', 2, d);
+    parseDirective('@var v: {a, b} # note', 3, d);
+    assert.deepEqual(d.vars.map((v) => v.spec), ['0..400', '0..4', '{a, b}']);
+  });
+
   test('parses initial/start, final/end, ltl, var, and concurrent directives', () => {
     const d = newDirectives();
     parseDirective('@initial: Idle, "Out of Service"', 3, d);

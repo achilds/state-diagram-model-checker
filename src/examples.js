@@ -38,7 +38,7 @@ direction: right
 
 Green -> Yellow: timer
 Yellow -> Red: timer
-Red -> Walk: cars stopped
+Red -> Walk: timer
 Walk -> Flashing: timer
 Flashing -> Red_Clear: timer
 Red_Clear -> Green: crossing empty
@@ -58,35 +58,6 @@ const AGENT_PROPS = `
 # @ltl pr_gets_merged: [] (Stage_3_PR_Submission -> <> Stage_5_Merged_Cleanup)
 # @ltl plan_before_implementing: !Stage_2_Implementation W Stage_1_Planning
 # @ltl review_before_merge: !HITL_PR_Merge W Stage_4_In_Review_Gate
-`;
-
-const MERMAID = `stateDiagram-v2
-    %% A document review flow written as a Mermaid state diagram.
-    %% [*] marks the initial and final states.
-    [*] --> Draft
-    Draft --> Review : submit
-    state Review {
-        [*] --> Assigned
-        Assigned --> Reading : reviewer accepts
-        Reading --> Commenting : issues found
-        Commenting --> Reading : keep reading
-        Reading --> [*] : no more issues
-    }
-    state Decision <<choice>>
-    Review --> Draft : withdrawn
-    Review --> Decision
-    Decision --> Approved : no open comments
-    Decision --> Draft : changes requested
-    Approved --> Published : publish
-    Approved --> Expired : approval lapses
-    Published --> [*]
-    Legal_Hold --> Draft : released
-
-    %% --- model checking ---
-    %% @ltl published_eventually: <> Published
-    %% @ltl reviewed_before_publishing: !Published W Review
-    %% @ltl review_always_ends: [] (Review -> <> !Review)
-    %% @ltl approved_gets_published: [] (Approved -> <> Published)
 `;
 
 const PLANTUML = `@startuml
@@ -126,13 +97,12 @@ note right of Vending : drops the item
 const CAR = `stateDiagram-v2
     %% Concurrent regions: the door and the engine run in parallel while
     %% driving, and their guards look at each other ([Closed], speed).
-    %% One deliberate bug: coasting can bring speed to 0 while still Moving.
-    %% @var speed: 0..2
+    %% @var speed: 0..10
     [*] --> Parked
     Parked --> Driving : start
     state Driving {
         [*] --> Closed
-        Closed --> Open : open [speed == 0]
+        Closed --> Open : open
         Open --> Closed : close
         --
         [*] --> Stopped
@@ -144,8 +114,11 @@ const CAR = `stateDiagram-v2
     Driving --> Parked : park [Stopped && Closed]
 
     %% --- model checking ---
-    %% @ltl door_closed_while_moving: [] (Moving -> Closed)
     %% @ltl parked_means_stopped: [] (Parked -> speed == 0)
+    %% FIXME: bug in the model, need to add Moving to Stopped transition when speed==0
+    %% @ltl cannot_be_moving_with_zero_speed: [] (Moving -> speed != 0)
+    %% bug in real life?
+    %% @ltl can_open_door_while_moving: [] !(Moving && Open)
 `;
 
 const FULFIL = `stateDiagram-v2
@@ -171,13 +144,182 @@ const FULFIL = `stateDiagram-v2
     %% @ltl always_ships: <> Shipped
 `;
 
+const TCP = `@startuml tcp_connection_lifecycle
+' ==========================================================================
+' Example 26 - TCP connection lifecycle (RFC 9293)   [HAND-AUTHORED]
+' Source:      Hand-authored for this collection; models a real system
+'              (the RFC 9293 TCP connection state machine, section 3.3.2,
+'              Figure 5, plus the RST and FIN handling of section 3.10).
+' Repository:  (none - original work)
+' License:     Original work, released to the public domain (CC0-1.0)
+' ==========================================================================
+' A deliberately non-trivial state machine that exercises the PlantUML
+' state-diagram grammar while staying faithful to the RFC. Constructs used:
+'   * choice pseudostate        <<choice>>
+'   * entry / exit points       <<entryPoint>> <<exitPoint>>
+'   * concurrent regions        (-- separator, each region has its own [*])
+'   * composite (nested) states
+'   * entry / do actions on states (SYN-SENT sends its SYN on entry, since
+'     both ways in - active OPEN and SEND from LISTEN - send one)
+'   * guard [ ] and action / event syntax on transitions
+'   * a checked variable (@var) that the guards read
+'   * stereotypes + per-stereotype skinparam colours + inline colour
+'   * explicit arrow directions (-right->, -up->, -down->)
+'   * note right of, note-on-link, legend, title, hide empty description
+'   * !pragma layout smetana (built-in state layout, no graphviz needed)
+' Simplifications: the RFC's ABORT call and RST handling in SYN-SENT for
+' unacceptable ACKs are left out; data transfer inside ESTABLISHED is
+' abstracted to one outstanding send and one pending receive.
+' ==========================================================================
+
+title TCP connection lifecycle (RFC 9293)
+
+!pragma layout smetana
+hide empty description
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+
+skinparam state {
+  BackgroundColor #FAFAFA
+  BorderColor #37474F
+  FontSize 13
+  ArrowColor #546E7A
+  StartColor #263238
+  EndColor #263238
+  BackgroundColor<<passive>> #E3F2FD
+  BorderColor<<passive>> #1565C0
+  BackgroundColor<<active>> #FFF3E0
+  BorderColor<<active>> #EF6C00
+  BackgroundColor<<terminal>> #ECEFF1
+  BorderColor<<terminal>> #90A4AE
+  BackgroundColor<<transient>> #FFFDE7
+  BorderColor<<transient>> #F9A825
+}
+
+' how the connection was opened; SYN-RECEIVED uses it to decide where a RST goes
+' @var origin: {none, active, passive}
+
+' ---------- open: CLOSED holds no TCB; OPEN creates one ----------
+state "CLOSED\\n(no TCB)" as CLOSED <<terminal>>
+CLOSED : entry / delete TCB
+state "OPEN call\\nactive or passive?" as OPEN_Q <<choice>>
+
+[*] --> CLOSED
+CLOSED --> OPEN_Q : OPEN\\n/ create TCB
+
+state "LISTEN" as LISTEN <<passive>>
+LISTEN : do / wait for a SYN from any remote TCP
+state "SYN-SENT" as SYN_SENT <<active>>
+SYN_SENT : entry / send SYN
+state "SYN-RECEIVED" as SYN_RCVD <<transient>>
+
+OPEN_Q --> LISTEN : passive OPEN\\n/ origin = passive
+OPEN_Q --> SYN_SENT : active OPEN\\n/ origin = active
+
+LISTEN --> CLOSED : CLOSE
+LISTEN -right-> SYN_RCVD : rcv SYN\\n/ send SYN,ACK
+LISTEN --> SYN_SENT : SEND
+
+SYN_SENT --> SYN_RCVD : rcv SYN (simultaneous open)\\n/ send SYN,ACK
+SYN_SENT --> ESTABLISHED : rcv SYN,ACK\\n/ send ACK
+SYN_SENT --> CLOSED : CLOSE
+SYN_SENT --> CLOSED : rcv RST (acceptable ACK)\\n/ signal "connection reset"
+
+SYN_RCVD --> ESTABLISHED : rcv ACK of SYN
+SYN_RCVD -up-> LISTEN : rcv RST [origin == passive]
+SYN_RCVD --> CLOSED : rcv RST, connection refused\\n[origin == active]
+SYN_RCVD --> AC_IN : CLOSE\\n/ send FIN
+
+' ---------- data transfer: full duplex as two concurrent regions ----------
+state "ESTABLISHED" as ESTABLISHED {
+  state "local -> peer" as SEND_PATH {
+    [*] --> S_IDLE
+    S_IDLE --> S_DATA : SEND\\n/ send data
+    S_DATA --> S_IDLE : rcv ACK of data
+  }
+  --
+  state "peer -> local" as RECV_PATH {
+    [*] --> R_IDLE
+    R_IDLE --> R_DATA : rcv data\\n/ send ACK
+    R_DATA --> R_IDLE : RECEIVE\\n/ deliver to user
+  }
+}
+ESTABLISHED : entry / signal "connection open"
+
+ESTABLISHED -down-> AC_IN : CLOSE\\n/ send FIN
+ESTABLISHED -down-> PC_IN : rcv FIN\\n/ send ACK
+ESTABLISHED --> CLOSED : rcv RST\\n/ signal "connection reset"
+
+' ---------- active close: we sent the first FIN ----------
+state "Active close" as ACTIVE_CLOSE {
+  state "close" as AC_IN <<entryPoint>>
+  state "done" as AC_OUT <<exitPoint>>
+  state "FIN-WAIT-1" as FIN_WAIT_1
+  state "FIN-WAIT-2" as FIN_WAIT_2
+  state "CLOSING\\n(simultaneous close)" as CLOSING <<transient>>
+  state "TIME-WAIT\\n(2*MSL)" as TIME_WAIT #FFE0B2
+  TIME_WAIT : entry / start 2*MSL timer
+
+  AC_IN --> FIN_WAIT_1
+  FIN_WAIT_1 --> FIN_WAIT_2 : rcv ACK of FIN
+  FIN_WAIT_1 --> CLOSING : rcv FIN\\n/ send ACK
+  note on link
+    Simultaneous close: both FINs crossed on the wire.
+    We have ACKed the peer's FIN and now only wait
+    for the ACK of our own.
+  end note
+  FIN_WAIT_1 --> TIME_WAIT : rcv FIN + ACK of FIN\\n/ send ACK
+  FIN_WAIT_2 --> TIME_WAIT : rcv FIN\\n/ send ACK
+  CLOSING --> TIME_WAIT : rcv ACK of FIN
+  TIME_WAIT --> AC_OUT : 2*MSL timeout
+}
+AC_OUT --> CLOSED
+ACTIVE_CLOSE --> CLOSED : rcv RST
+
+note right of TIME_WAIT
+  TIME-WAIT lasts 2*MSL so late
+  duplicate segments expire and the
+  4-tuple cannot be reused too soon.
+end note
+
+' ---------- passive close: the peer sent the first FIN ----------
+state "Passive close" as PASSIVE_CLOSE {
+  state "peer FIN" as PC_IN <<entryPoint>>
+  state "done" as PC_OUT <<exitPoint>>
+  state "CLOSE-WAIT" as CLOSE_WAIT
+  state "LAST-ACK" as LAST_ACK
+
+  PC_IN --> CLOSE_WAIT
+  CLOSE_WAIT --> LAST_ACK : CLOSE\\n/ send FIN
+  LAST_ACK --> PC_OUT : rcv ACK of FIN
+}
+PC_OUT --> CLOSED
+PASSIVE_CLOSE --> CLOSED : rcv RST
+
+legend right
+  Guards are shown as [ condition ].
+  Actions follow a slash: / action.
+  |  Concurrent regions are separated by --.
+  Upper-case events (OPEN, SEND, CLOSE) are user calls;
+  "rcv X" is a segment arriving from the peer.
+endlegend
+
+' --- model checking: RFC 9293 rules (all hold) ---
+' @ltl established_only_after_handshake: !ESTABLISHED W (SYN_SENT || SYN_RCVD)
+' @ltl listen_exits_per_rfc: [] (LISTEN -> (LISTEN U (SYN_RCVD || SYN_SENT || CLOSED)))
+' @ltl close_wait_exits_per_rfc: [] (CLOSE_WAIT -> (CLOSE_WAIT U (LAST_ACK || CLOSED)))
+' @ltl time_wait_only_after_our_fin: !TIME_WAIT W FIN_WAIT_1
+
+@enduml
+`;
+
 export const EXAMPLES = [
   { name: 'Order workflow (D2, has bugs)', load: async () => ORDER },
   { name: 'Traffic light (D2, all pass)', load: async () => TRAFFIC },
-  { name: 'Document review (Mermaid)', load: async () => MERMAID },
   { name: 'Vending machine (PlantUML, guards)', load: async () => PLANTUML },
   { name: 'Car (Mermaid, concurrent regions)', load: async () => CAR },
   { name: 'Order fulfilment (Mermaid, fork/join)', load: async () => FULFIL },
+  { name: 'TCP connection (PlantUML, RFC 9293)', load: async () => TCP },
   {
     name: 'Agent workflow (D2, d2-example/agent.d2)',
     load: async () => {

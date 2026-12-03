@@ -39,7 +39,9 @@
       <button id="clear-source" class="btn small" title="Start a new diagram: clears the source, the drawing and the results (Ctrl+Z in the editor undoes it)">Clear</button>
     </div>
     <div class="tabpanel active" data-panel="d2">
-      <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Diagram source (D2, Mermaid or PlantUML)"></textarea>
+      <div class="editor-wrap">
+        <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Diagram source (D2, Mermaid or PlantUML)"></textarea>
+      </div>
       <ul id="issues" class="issues"></ul>
     </div>
     <div class="tabpanel" data-panel="promela">
@@ -50,6 +52,7 @@
       <p class="panel-note">Every Spin and verifier command from the last run, with its raw output.</p>
       <div id="log" class="log"></div>
     </div>
+    <div id="source-resizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize the source pane" tabindex="0" title="Drag to resize · double-click to reset"></div>
   </section>
 
   <section class="pane pane-diagram" aria-label="Diagram">
