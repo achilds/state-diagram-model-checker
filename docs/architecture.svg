@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 430" width="820" height="430" role="img" aria-labelledby="arch-title arch-desc">
+  <style>
+    svg { --surface: #ffffff; --surface-2: #f0f1f4; --border: #d9dce3; --text: #1c2030; --muted: #667085; --accent: #3b5bdb; --accent-soft: #edf1fd;
+          --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+          font-family: var(--sans); }
+    @media (prefers-color-scheme: dark) {
+      svg { --surface: #1c1f27; --surface-2: #252934; --border: #343a48; --text: #e6e8ee; --muted: #9aa3b5; --accent: #7c93f5; --accent-soft: #232a45; }
+    }
+    .mono { font-family: var(--mono); }
+  </style>
+  <rect x="0" y="0" width="820" height="430" rx="10" fill="var(--surface)"/>
+    <title id="arch-title">State Diagram Verifier Architecture</title>
+    <desc id="arch-desc">Flowchart showing how D2, Mermaid, and PlantUML diagrams are parsed into a state graph, transformed into Promela by model.js, and verified in a Web Worker using spin.wasm, YoWASP Clang, and pan.wasm over an in-memory WASI filesystem.</desc>
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--muted)" />
+      </marker>
+      <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--accent)" />
+      </marker>
+    </defs>
+
+    <!-- Stage 1 container: Diagram to Promela -->
+    <rect x="12" y="12" width="796" height="172" rx="10" fill="var(--surface-2)" stroke="var(--border)" />
+    <text x="26" y="34" font-size="11.5" font-weight="700" fill="var(--accent)" letter-spacing="0.06em">1. DIAGRAM SOURCE → PROMELA MODEL (MAIN THREAD &amp; WORKER)</text>
+
+    <!-- Inputs -->
+    <rect x="28" y="48" width="142" height="34" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="99" y="69" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">PlantUML</text>
+
+    <rect x="28" y="92" width="142" height="34" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="99" y="113" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">Mermaid</text>
+
+    <rect x="28" y="136" width="142" height="34" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="99" y="157" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">D2</text>
+
+    <!-- Parsers -->
+    <rect x="210" y="48" width="174" height="34" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="297" y="64" text-anchor="middle" font-size="11.5" class="mono" fill="var(--text)">plantumlparse.js</text>
+    <text x="297" y="77" text-anchor="middle" font-size="10.5" fill="var(--muted)">rewrites to Mermaid</text>
+
+    <rect x="210" y="92" width="174" height="34" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="297" y="108" text-anchor="middle" font-size="11.5" class="mono" fill="var(--text)">mermaidparse.js</text>
+    <text x="297" y="121" text-anchor="middle" font-size="10.5" fill="var(--muted)">flattens composites</text>
+
+    <rect x="210" y="136" width="174" height="34" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="297" y="152" text-anchor="middle" font-size="11.5" class="mono" fill="var(--text)">d2parse.js</text>
+    <text x="297" y="165" text-anchor="middle" font-size="10.5" fill="var(--muted)">shapes, chains, @concurrent</text>
+
+    <!-- Unified Graph + Directives/Expr -->
+    <rect x="424" y="64" width="166" height="90" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="507" y="85" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">Unified State Graph</text>
+    <text x="507" y="103" text-anchor="middle" font-size="10.5" class="mono" fill="var(--muted)">directives.js · expr.js</text>
+    <text x="507" y="120" text-anchor="middle" font-size="10.5" fill="var(--muted)">@initial / @final / @var</text>
+    <text x="507" y="134" text-anchor="middle" font-size="10.5" fill="var(--muted)">@ltl · [guards] / actions</text>
+    <text x="507" y="148" text-anchor="middle" font-size="10.5" fill="var(--muted)">regions &amp; fork/join</text>
+
+    <!-- Promela Generator -->
+    <rect x="630" y="64" width="162" height="90" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+    <text x="711" y="85" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent)">model.js → model.pml</text>
+    <text x="711" y="103" text-anchor="middle" font-size="10.5" fill="var(--text)">active proctype per region</text>
+    <text x="711" y="118" text-anchor="middle" font-size="10.5" fill="var(--text)">atomic d_step transitions</text>
+    <text x="711" y="133" text-anchor="middle" font-size="10.5" fill="var(--text)">watchdog() deadlock check</text>
+    <text x="711" y="148" text-anchor="middle" font-size="10.5" fill="var(--text)">ltl claims &amp; @var asserts</text>
+
+    <!-- Stage 1 arrows -->
+    <line x1="170" y1="65" x2="208" y2="65" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)" />
+    <line x1="297" y1="82" x2="297" y2="90" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)" />
+    <line x1="170" y1="109" x2="208" y2="109" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)" />
+    <line x1="170" y1="153" x2="208" y2="153" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)" />
+    <line x1="384" y1="109" x2="422" y2="109" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 384 153 L 404 153 L 404 126 L 422 126" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)" />
+    <line x1="590" y1="109" x2="628" y2="109" stroke="var(--accent)" stroke-width="1.75" marker-end="url(#arrow-accent)" />
+
+    <!-- Connector from Stage 1 to Stage 2 -->
+    <path d="M 711 154 L 711 198 L 116 198 L 116 244" fill="none" stroke="var(--accent)" stroke-width="1.75" marker-end="url(#arrow-accent)" />
+
+    <!-- Stage 2 container: Spin in Worker -->
+    <rect x="12" y="212" width="796" height="204" rx="10" fill="var(--surface-2)" stroke="var(--border)" />
+    <text x="26" y="234" font-size="11.5" font-weight="700" fill="var(--accent)" letter-spacing="0.06em">2. IN-BROWSER SPIN VERIFICATION (WEB WORKER · worker.js + engine.js + WASI MemFS)</text>
+
+    <!-- Spin -a -->
+    <rect x="28" y="246" width="176" height="74" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="116" y="266" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">vendor/spin.wasm</text>
+    <text x="116" y="283" text-anchor="middle" font-size="11" class="mono" fill="var(--accent)">spin -a model.pml</text>
+    <text x="116" y="300" text-anchor="middle" font-size="10.5" fill="var(--muted)">emits verifier C source</text>
+    <text x="116" y="313" text-anchor="middle" font-size="10.5" class="mono" fill="var(--muted)">pan.c, pan.h, pan.m…</text>
+
+    <!-- Clang -->
+    <rect x="244" y="246" width="176" height="74" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="332" y="266" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">YoWASP Clang / LLD</text>
+    <text x="332" y="283" text-anchor="middle" font-size="11" class="mono" fill="var(--accent)">clang pan.c -o pan.wasm</text>
+    <text x="332" y="300" text-anchor="middle" font-size="10.5" fill="var(--muted)">compiles safety &amp; LTL</text>
+    <text x="332" y="313" text-anchor="middle" font-size="10.5" fill="var(--muted)">verifiers (cached in worker)</text>
+
+    <!-- pan.wasm -->
+    <rect x="460" y="246" width="176" height="74" rx="6" fill="var(--surface)" stroke="var(--border)" />
+    <text x="548" y="266" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">pan.wasm (via wasi.js)</text>
+    <text x="548" y="283" text-anchor="middle" font-size="11" class="mono" fill="var(--accent)">-E -A · -e · -a -N p&lt;k&gt;</text>
+    <text x="548" y="300" text-anchor="middle" font-size="10.5" fill="var(--muted)">reachability, deadlocks,</text>
+    <text x="548" y="313" text-anchor="middle" font-size="10.5" fill="var(--muted)">ranges &amp; LTL; writes .trail</text>
+
+    <!-- Trail replay & UI -->
+    <rect x="668" y="246" width="124" height="152" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5" />
+    <text x="730" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent)">Results &amp; UI</text>
+    <text x="730" y="288" text-anchor="middle" font-size="10.5" class="mono" fill="var(--text)">spin -t model.pml</text>
+    <text x="730" y="304" text-anchor="middle" font-size="10.5" fill="var(--text)">replays .trail into</text>
+    <text x="730" y="318" text-anchor="middle" font-size="10.5" fill="var(--text)">@M steps &amp; vars</text>
+    <line x1="682" y1="332" x2="778" y2="332" stroke="var(--border)" />
+    <text x="730" y="350" text-anchor="middle" font-size="10.5" fill="var(--text)">app.js highlights</text>
+    <text x="730" y="364" text-anchor="middle" font-size="10.5" fill="var(--text)">D2 / Mermaid SVG</text>
+    <text x="730" y="378" text-anchor="middle" font-size="10.5" fill="var(--text)">&amp; step trace list</text>
+
+    <!-- MemFS bar -->
+    <rect x="28" y="344" width="608" height="54" rx="6" fill="var(--surface)" stroke="var(--border)" stroke-dasharray="4 3" />
+    <text x="332" y="366" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)">wasi.js — In-Memory WASI Preview1 Host (MemFS)</text>
+    <text x="332" y="384" text-anchor="middle" font-size="10.5" fill="var(--muted)">Virtual flat filesystem holding model.pml, pan.c/.h/.m/.t/.b, and .trail files across Wasm runs</text>
+
+    <!-- Stage 2 arrows -->
+    <line x1="204" y1="283" x2="242" y2="283" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)" />
+    <line x1="420" y1="283" x2="458" y2="283" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)" />
+    <line x1="636" y1="283" x2="666" y2="283" stroke="var(--accent)" stroke-width="1.75" marker-end="url(#arrow-accent)" />
+    <line x1="116" y1="320" x2="116" y2="342" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3 2" />
+    <line x1="332" y1="320" x2="332" y2="342" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3 2" />
+    <line x1="548" y1="320" x2="548" y2="342" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="3 2" />
+</svg>

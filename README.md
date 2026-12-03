@@ -1,15 +1,22 @@
 # State Diagram Verifier
 
+I've wanted this tool for a long time. A checker for state-transition diagrams written in D2, Mermaid or PlantUML. It turns the diagram into a Promela model and runs it through Spin model checker. I've added support for variables and property definition in comments (see the Annotation Language guide) so you can define and check properties e.g; State A before B, never in both state A && B, var_value>1 when in state B, etc.
+
+Verification is powered by Spin, run within your browser.
+
+Created by Adam Childs of [Taventry](https://taventry.com/): a provider of turnkey private, local AI solutions (software + hardware) for homes and family offices.
+
 A web page that model checks state-transition diagrams written in
 [D2](https://d2lang.com), as a [Mermaid](https://mermaid.js.org/syntax/stateDiagram.html)
 `stateDiagram-v2`, or as a [PlantUML](https://plantuml.com/state-diagram) state
 diagram, with [Spin](https://github.com/nimble-code/Spin). Everything runs in the
 browser; there is no server-side component.
 
-## Run it
+## Run It
 
 Latest Version online: https://achilds.github.io/state-diagram-model-checker/
 
+### Run Local
 ```sh
 python3 -m http.server 8000     # any static file server works
 # open http://localhost:8000/
@@ -44,7 +51,7 @@ nondeterministically.
 Failing checks come with Spin's counterexample trail, shown as a step list and
 highlighted on the diagram.
 
-Settings live in D2 comments, so the file stays valid D2:
+An annotation language for property checking lives in comments, so the file stays a valid mermaid/d2/plantuml:
 
 ```d2
 # @initial: Cart                 (default: states with no incoming transitions)
@@ -153,7 +160,11 @@ comparisons such as `[] (Vending -> coins >= price)`. The next-step operator
 avoid it. Liveness is checked without fairness: "it may loop here forever" is
 reported as a violation.
 
+Additional annotation language info is available in <a href="https://achilds.github.io/state-diagram-model-checker/docs/annotations.html">annotions.html</a>
+
 ## How it works
+
+![Architecture: D2, Mermaid and PlantUML diagrams are parsed into a state graph, turned into Promela by model.js, and verified in a Web Worker with spin.wasm, YoWASP Clang and pan.wasm over an in-memory WASI filesystem](docs/architecture.svg)
 
 ```
 PlantUML ──src/plantumlparse.js──▶ Mermaid text
@@ -181,7 +192,7 @@ D2 / Mermaid text ──src/d2parse.js | src/mermaidparse.js──▶ graph ─�
 ## Tests
 ```node --test```
 
-## Rebuilding spin.wasm
+## Rebuilding spin.wasm Locally
 
 ```sh
 ./build/build-spin.sh     # needs bison and docker (official wasi-sdk image)
