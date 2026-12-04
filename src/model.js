@@ -214,6 +214,7 @@ export function buildModel(graph) {
         try {
           t.guard = parseExpr(t.guardText, resolve);
         } catch (err) {
+          t.uncheckedGuard = true;
           warn(`Guard [${t.guardText}] on ${where(t)} is not checked: ${err.message}.${vars.size ? '' : ' Declare variables with @var to use them in guards.'}`, t.line);
         }
       }
@@ -293,7 +294,8 @@ export function buildModel(graph) {
   const finalSource = graph.directives.final ? 'directive' : 'diagram';
 
   // completion transitions out of a concurrent composite wait for every region
-  const completionCond = (st) => st.oc.map((r) => (r.final.length ? '(' + r.final.map(at).join(' || ') + ')' : '0')).join(' && ');
+  const finalAt = (st) => (st.oc && st.completionFinal ? `(${at(st)} && (${completionCond(st)}))` : at(st));
+  const completionCond = (st) => st.oc.map((r) => (r.final.length ? '(' + r.final.map(finalAt).join(' || ') + ')' : '0')).join(' && ');
   for (const t of transitions) {
     if (!t.completion) continue;
     const stuck = t.src.oc.filter((r) => !r.final.length);
@@ -311,7 +313,11 @@ export function buildModel(graph) {
   const enabled = (t) => [t.completion ? completionCond(t.src) : null, t.guard].filter(Boolean).join(' && ') || '1';
   for (const t of transitions) {
     if (!t.isElse) continue;
-    const others = t.src.out.filter((x) => x !== t && !x.isElse && x.origSrc === t.origSrc);
+    const allOthers = t.src.out.filter((x) => x !== t && !x.isElse && x.origSrc === t.origSrc);
+    const others = allOthers.filter((x) => !x.uncheckedGuard);
+    if (allOthers.some((x) => x.uncheckedGuard)) {
+      warn(`Guard [else] on ${where(t)} cannot exclude an unchecked sibling guard, so this transition may be taken whenever checked sibling guards are false.`, t.line);
+    }
     t.guard = others.length ? `!(${others.map((x) => `(${enabled(x)})`).join(' || ')})` : null;
   }
 
@@ -386,7 +392,9 @@ function pairForks(nodes, edges, ocRegions, warn) {
       pairedJoins.set(join.key, f.key);
       for (const e of outs) {
         e.dropped = true;
-        if (splitLabel(e.label || '').guard) warn(`Guards on transitions out of fork "${f.id}" are ignored: every branch starts.`, e.line);
+        const parts = splitLabel(e.label || '');
+        if (parts.guard) warn(`Guards on transitions out of fork "${f.id}" are ignored: every branch starts.`, e.line);
+        if (parts.action) warn(`Actions on transitions out of fork "${f.id}" are ignored: put the action on the transition into the fork or inside the branch.`, e.line);
       }
       const regs = branches.map((b, i) => {
         const key = `${join.key}\u0000${f.key}\u0000${i}`;
@@ -581,7 +589,7 @@ function generatePromela(model, enabled, at, completionCond) {
     const checks = uniq((move.t?.actions || []).map((a) => a.v).filter((v) => v.type !== 'bool'))
       .map((v) => `assert(v_${v.name} >= ${v.lo} && v_${v.name} <= ${v.hi})`);
     const print = `printf("@M ${move.index}${fmt}\\n"${args})`;
-    emit(wrap([...resets, ...acts, ...assigns, ...checks, print].join('; ')));
+    emit(wrap([...acts, ...resets, ...assigns, ...checks, print].join('; ')));
   };
 
   emit('/* Generated from a state diagram. Each region of the diagram is a process;');

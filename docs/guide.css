@@ -95,7 +95,9 @@ pre code { background: none; padding: 0; font-size: inherit; }
 .toc a:hover { color: var(--text); }
 .toc a.active { color: var(--accent); border-left-color: var(--accent); }
 @media (max-width: 600px) {
-  .topbar { position: static; }
+  .topbar { position: static; gap: 8px 12px; padding: 8px 12px; }
+  .langs { flex-wrap: wrap; gap: 2px 4px; }
+  .langs a, .top-link { padding: 3px 7px; font-size: 13px; }
 }
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 20px; }

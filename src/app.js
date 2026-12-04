@@ -430,8 +430,29 @@ function renderAll() {
     ? state.model.promelaWith(state.model.properties.filter((p) => !p.error))
     : '(no states yet)';
   $('clear-trace').hidden = !state.selected;
+  updateDiagramToggle();
   applyMarks();
 }
+
+// On narrow screens (where the panes stack) the diagram can be hidden to save
+// room. While it is hidden, a selected trace makes the toolbar glow, since the
+// trace is drawn on the diagram. The CSS applies both only on narrow screens.
+let diagramHidden = false;
+function updateDiagramToggle() {
+  const pane = document.querySelector('.pane-diagram');
+  const btn = $('toggle-diagram');
+  pane.classList.toggle('collapsed', diagramHidden);
+  btn.textContent = diagramHidden ? 'Show' : 'Hide';
+  btn.setAttribute('aria-expanded', String(!diagramHidden));
+  btn.title = diagramHidden ? 'Show the diagram' : 'Hide the diagram';
+  pane.classList.toggle('attention', diagramHidden && !!state.selected);
+}
+$('toggle-diagram').addEventListener('click', () => {
+  diagramHidden = !diagramHidden;
+  updateDiagramToggle();
+  // showing it for a selected trace: bring the diagram into view
+  if (!diagramHidden && state.selected) document.querySelector('.pane-diagram').scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
 
 function renderIssues() {
   const issues = state.model.issues;
@@ -699,6 +720,86 @@ function loadScript(url) {
   });
 }
 
+// Render-only formatting for Mermaid: turns PlantUML-style "\n" escapes into
+// actual <br/> line breaks, and wraps long transition labels at natural phrase
+// boundaries ([guard], &&, ||, / action, commas) while avoiding runt lines (< 4 chars).
+function wrapLabelSegment(seg, maxLen = 22) {
+  const s = seg.trim();
+  if (s.length <= maxLen) return [s];
+
+  // Insert split markers before natural phrase boundaries:
+  // `[guard]`, `&&`, `||`, `/ action`, and after `, `
+  const marked = s
+    .replace(/\s+(?=\[)/g, '\u0000')
+    .replace(/\s+(?=(?:&&|\|\|)\b|\s*(?:&&|\|\|))/g, (m) => m.replace(/^\s+/, '\u0000'))
+    .replace(/\s+(?=\/)/g, '\u0000')
+    .replace(/,\s+/g, ',\u0000');
+
+  const phrases = marked.split('\u0000').map((p) => p.trim()).filter(Boolean);
+  const lines = [];
+  for (const p of phrases) {
+    if (!lines.length) {
+      lines.push(p);
+    } else if (lines[lines.length - 1].length + 1 + p.length <= maxLen) {
+      lines[lines.length - 1] += ' ' + p;
+    } else {
+      lines.push(p);
+    }
+  }
+
+  // If any single phrase still exceeds maxLen, wrap it at spaces without creating runts
+  const wrapped = [];
+  for (const line of lines) {
+    if (line.length <= maxLen) {
+      wrapped.push(line);
+      continue;
+    }
+    const words = line.split(/\s+/);
+    const sub = [];
+    for (const w of words) {
+      if (!sub.length || sub[sub.length - 1].length + 1 + w.length <= maxLen) {
+        sub.push(sub.length ? sub.pop() + ' ' + w : w);
+      } else {
+        sub.push(w);
+      }
+    }
+    wrapped.push(...sub);
+  }
+
+  // Eliminate runt lines (< 4 chars) by merging or borrowing a token from the prior line
+  for (let i = wrapped.length - 1; i > 0; i--) {
+    if (wrapped[i].length >= 4) continue;
+    const prev = wrapped[i - 1];
+    const sp = prev.lastIndexOf(' ');
+    if (prev.length + 1 + wrapped[i].length <= maxLen + 8 || sp <= 0) {
+      wrapped[i - 1] = prev + ' ' + wrapped[i];
+      wrapped.splice(i, 1);
+    } else {
+      wrapped[i] = prev.slice(sp + 1) + ' ' + wrapped[i];
+      wrapped[i - 1] = prev.slice(0, sp);
+    }
+  }
+  return wrapped;
+}
+
+function formatMermaidForRender(source) {
+  return source.split('\n').map((line) => {
+    const t = line.trim();
+    if (!t || t.startsWith('%%')) return line;
+    let out = line.replace(/\\n/g, '<br/>');
+    const arrow = /^(\s*.+?\s*-->\s*.+?\s*:\s*)(.*)$/.exec(out);
+    if (arrow) {
+      const label = arrow[2]
+        .split(/<br\s*\/?>/i)
+        .flatMap((seg) => wrapLabelSegment(seg))
+        .join('<br/>');
+      out = arrow[1] + label;
+    }
+    return out;
+  }).join('\n');
+}
+
+let mermaidSandbox = null;
 async function renderMermaid(source) {
   if (!mermaidLib) {
     $('diagram-status').textContent = 'Loading Mermaid…';
@@ -708,11 +809,28 @@ async function renderMermaid(source) {
       securityLevel: 'strict',
       theme: 'default',
       suppressErrorRendering: true,
+      flowchart: {
+        wrappingWidth: 260,
+      },
+      state: {
+        wrappingWidth: 260,
+      },
+      themeVariables: {
+        edgeLabelBackground: 'rgba(255, 255, 255, 0.92)',
+      },
     });
     mermaidLib = globalThis.mermaid;
   }
+  if (!mermaidSandbox) {
+    mermaidSandbox = h('div', {
+      style: 'position:fixed;left:-99999px;top:0;visibility:hidden;pointer-events:none;',
+      'aria-hidden': 'true',
+    });
+    document.body.append(mermaidSandbox);
+  }
   $('diagram-status').textContent = 'Rendering…';
-  const { svg } = await mermaidLib.render(`mmd${++mermaidSeq}`, source);
+  const { svg } = await mermaidLib.render(`mmd${++mermaidSeq}`, formatMermaidForRender(source), mermaidSandbox);
+  mermaidSandbox.replaceChildren();
   return svg;
 }
 
@@ -786,6 +904,15 @@ function showSvg(text, lang) {
   svg.setAttribute('width', w);
   svg.setAttribute('height', hgt);
   svg.style.maxWidth = 'none';
+  if (lang === 'mermaid') {
+    // Mermaid's default 20x14 barbEnd arrowheads crowd parallel entry/exit
+    // edges on busy states; scale them down via viewBox so every arrow stays legible.
+    for (const m of svg.querySelectorAll('marker[id$="barbEnd"], marker[id$="barbEnd-margin"]')) {
+      if (!m.getAttribute('viewBox')) m.setAttribute('viewBox', '0 0 20 14');
+      m.setAttribute('markerWidth', '11');
+      m.setAttribute('markerHeight', '9');
+    }
+  }
   canvas.replaceChildren(document.importNode(svg, true));
   const sizeChanged = Math.abs(view.w - w) > 1 || Math.abs(view.h - hgt) > 1;
   view.w = w;
@@ -828,9 +955,13 @@ viewport.addEventListener('wheel', (e) => {
 let drag = null;
 viewport.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
+  // stop the browser starting a text selection, which would spread over the
+  // whole page while the pointer is captured (clicks on states still work)
+  e.preventDefault();
   drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
   viewport.setPointerCapture(e.pointerId);
   viewport.classList.add('dragging');
+  document.body.classList.add('panning');
 });
 viewport.addEventListener('pointermove', (e) => {
   if (!drag) return;
@@ -842,6 +973,7 @@ viewport.addEventListener('pointermove', (e) => {
 const endDrag = () => {
   drag = null;
   viewport.classList.remove('dragging');
+  document.body.classList.remove('panning');
 };
 viewport.addEventListener('pointerup', endDrag);
 viewport.addEventListener('pointercancel', endDrag);
@@ -1016,9 +1148,25 @@ $('clear-trace').addEventListener('click', () => {
 });
 
 // New / clear: empties the source (the drawing, results and trace go with it);
-// the core checks stay listed as "not run". Done through the editor's own edit
-// so Ctrl+Z can bring the text back.
+// the core checks stay listed as "not run". Requires a second click within 3s
+// when the editor is non-empty, and uses the editor's own edit so Ctrl+Z undoes it.
+let clearArmTimer = 0;
+const resetClearBtn = () => {
+  clearTimeout(clearArmTimer);
+  const btn = $('clear-source');
+  delete btn.dataset.armed;
+  btn.textContent = 'Clear';
+};
 $('clear-source').addEventListener('click', () => {
+  const btn = $('clear-source');
+  if (editor.value.trim() && btn.dataset.armed !== '1') {
+    btn.dataset.armed = '1';
+    btn.textContent = 'Confirm?';
+    clearTimeout(clearArmTimer);
+    clearArmTimer = setTimeout(resetClearBtn, 3000);
+    return;
+  }
+  resetClearBtn();
   showTab('d2');
   editor.focus();
   editor.select();
@@ -1147,7 +1295,37 @@ window.addEventListener('hashchange', () => {
   }
 });
 
+// "?example=<file>" opens a file from public-examples/: examples that are only
+// reachable by link (the page does not list them). The name is a plain file
+// name; without an extension, .puml, .mmd, .d2 and .txt are tried in turn.
+const PUBLIC_EXAMPLE_EXTS = ['.puml', '.mmd', '.d2', '.txt'];
+async function sourceFromExampleParam() {
+  const params = new URLSearchParams(location.search);
+  const name = params.get('example');
+  if (name === null) return null;
+  // drop the parameter so a reload keeps the user's edits (bookmarks keep it)
+  params.delete('example');
+  const rest = params.toString();
+  history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.length > 120) {
+    setStatus(`"${name}" is not a valid example name: use only letters, digits, ".", "_" and "-".`, true);
+    return null;
+  }
+  const names = /\.[A-Za-z0-9]+$/.test(name) ? [name] : PUBLIC_EXAMPLE_EXTS.map((ext) => name + ext);
+  for (const file of names) {
+    try {
+      const resp = await fetch(new URL(`../public-examples/${file}`, import.meta.url));
+      if (resp.ok) return await resp.text();
+    } catch {
+      /* try the next extension */
+    }
+  }
+  setStatus(`Could not find the example "${name}" in public-examples/.`, true);
+  return null;
+}
+
 let initial = sourceFromHash();
+if (initial === null) initial = await sourceFromExampleParam();
 if (initial === null) {
   try {
     initial = localStorage.getItem(STORE_KEY);

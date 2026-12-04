@@ -45,7 +45,7 @@
 <p>Larger designs add five more ideas:</p>
 <ul>
   <li><strong>Composite states</strong> contain a smaller machine.</li>
-  <li><strong>Concurrent regions</strong> run side by side.</li>
+  <li><strong>Concurrent regions</strong> run side by side (under-the-hood: concurrent and fork/join are represented as global state tuples of the active substates across all orthogonal regions.)</li>
   <li><strong>Choice points</strong> pick a path based on a guard.</li>
   <li><strong>Fork and join bars</strong> split a path into parallel branches, then wait for all of them.</li>
   <li><strong>History</strong> resumes a composite where it left off.</li>

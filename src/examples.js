@@ -61,7 +61,8 @@ const AGENT_PROPS = `
 `;
 
 const PLANTUML = `@startuml
-' A vending machine with variables, guards and actions.
+' A coin vending machine with variables, guards and actions.
+' Exact change only: it gives no change, so it never accepts more than the price.
 ' Labels follow UML: event [guard] / action
 left to right direction
 
@@ -115,9 +116,10 @@ const CAR = `stateDiagram-v2
 
     %% --- model checking ---
     %% @ltl parked_means_stopped: [] (Parked -> speed == 0)
-    %% FIXME: bug in the model, need to add Moving to Stopped transition when speed==0
+    %% This is an example of a modeling failure in this mermaid source
+    %%   it's missing a transition and needs guard adjustment!
     %% @ltl cannot_be_moving_with_zero_speed: [] (Moving -> speed != 0)
-    %% bug in real life?
+    %% a bug in real life?
     %% @ltl can_open_door_while_moving: [] !(Moving && Open)
 `;
 
@@ -313,19 +315,42 @@ endlegend
 @enduml
 `;
 
+const SWE_AGENTS = `stateDiagram-v2
+    direction LR
+    %% A software engineer runs up to 3 coding agents at once, gets coffee
+    %% while they all work, then reviews changes as agents finish:
+    %% approve them, or reprompt the agent (at most 2 reprompts in total).
+    %% @var running: 0..3
+    %% @var review: 0..3
+
+    [*] --> Prompting
+    Prompting --> Prompting : prompt agent [running + review < 3 ] / running++
+    Prompting --> Coffee : all agents busy [running == 3 && review == 0]
+    Prompting --> Reviewing : changes waiting [review > 0]
+    Prompting --> Done : all work merged [running == 0 && review == 0]
+    Coffee --> Reviewing : agent finishes [running > 0] / running--, review++
+    Reviewing --> Reviewing : agent finishes [running > 0] / running--, review++
+    Reviewing --> Prompting : approve [review > 0] / review--
+    Reviewing --> Prompting : reprompt [review > 0] / review--, running++
+    Done --> [*]
+
+    %% --- model checking ---
+    %% @final: Done
+    %% @ltl within_agent_limit: [] (running + review <= 3)
+    %% @ltl coffee_only_when_busy: [] (Coffee -> (running == 3))
+    %% @ltl no_coffee_with_changes_waiting: [] (Coffee -> review == 0)
+    %% @ltl finished_work_gets_reviewed: [] (review > 0 -> <> Reviewing)
+    %% @ltl done_means_everything_merged: [] (Done -> (running == 0 && review == 0))
+    %% Are we ever done?
+    %% @ltl always_finishes: <> Done
+`;
+
 export const EXAMPLES = [
   { name: 'Order workflow (D2, has bugs)', load: async () => ORDER },
   { name: 'Traffic light (D2, all pass)', load: async () => TRAFFIC },
-  { name: 'Vending machine (PlantUML, guards)', load: async () => PLANTUML },
+  { name: 'Coin Vending Machine (PlantUML, guards)', load: async () => PLANTUML },
   { name: 'Car (Mermaid, concurrent regions)', load: async () => CAR },
   { name: 'Order fulfilment (Mermaid, fork/join)', load: async () => FULFIL },
   { name: 'TCP connection (PlantUML, RFC 9293)', load: async () => TCP },
-  {
-    name: 'Agent workflow (D2, d2-example/agent.d2)',
-    load: async () => {
-      const resp = await fetch(new URL('../d2-example/agent.d2', import.meta.url));
-      if (!resp.ok) throw new Error(`d2-example/agent.d2: HTTP ${resp.status}`);
-      return (await resp.text()).trimEnd() + AGENT_PROPS;
-    },
-  },
+  { name: 'Engineer running agents (Mermaid, has bugs)', load: async () => SWE_AGENTS },
 ];

@@ -19,11 +19,12 @@
     <span class="tagline">D2, Mermaid and PlantUML state diagrams verified by Spin in your browser</span>
   </div>
   <div class="topbar-actions">
-    <nav class="guide-links" aria-label="Language guides">Guides:
+    <nav class="guide-links" aria-label="Language guides and info"><span class="guide-label">Guides:</span>
       <a href="docs/annotations.html" target="_blank" rel="noopener">Annotation Language</a>
-      <a href="docs/d2.html" target="_blank" rel="noopener">D2</a>
-      <a href="docs/mermaid.html" target="_blank" rel="noopener">Mermaid</a>
-      <a href="docs/plantuml.html" target="_blank" rel="noopener">PlantUML</a>
+      | <a href="docs/d2.html" target="_blank" rel="noopener">D2</a>
+      | <a href="docs/mermaid.html" target="_blank" rel="noopener">Mermaid</a>
+      | <a href="docs/plantuml.html" target="_blank" rel="noopener">PlantUML</a>
+      | <a href="about.html">About</a>
     </nav>
     <label class="example-picker">
       <select id="example">
@@ -66,6 +67,7 @@
       <span class="spacer"></span>
       <button id="clear-trace" class="btn small" hidden>Clear highlight</button>
       <button id="fit" class="btn small" title="Fit diagram to view">Fit</button>
+      <button id="toggle-diagram" class="btn small mobile-only" aria-controls="viewport" aria-expanded="true">Hide</button>
     </div>
     <div id="viewport" class="viewport">
       <div id="canvas" class="canvas"></div>
@@ -90,28 +92,30 @@
     <h2>Checks</h2>
     <div id="checks" class="checks"></div>
 
-    <h2>Add a property <span class="muted">(LTL)</span></h2>
-    <form id="add-prop" class="add-prop">
-      <div class="row">
-        <select id="tpl" aria-label="Property template"></select>
-      </div>
-      <div class="row two">
-        <select id="tplA" aria-label="State A"></select>
-        <select id="tplB" aria-label="State B"></select>
-      </div>
-      <input id="prop-name" type="text" placeholder="name (optional)" aria-label="Property name" pattern="[A-Za-z_][A-Za-z0-9_]*">
-      <input id="prop-formula" type="text" class="mono" placeholder="[] (A -> <> B)" aria-label="LTL formula" required>
-      <div class="row">
-        <button class="btn" type="submit">Add property</button>
-        <details class="help">
-          <summary>Syntax</summary>
-          <p>Use state names as propositions (quote names with spaces: <code>"my state"</code>).</p>
-          <p><code>[]</code> always · <code>&lt;&gt;</code> eventually · <code>U</code> until · <code>W</code> weak until · <code>V</code> release · <code>!</code> <code>&amp;&amp;</code> <code>||</code> <code>-&gt;</code> <code>&lt;-&gt;</code></p>
-          <p>Properties are stored in the source as comments: <code># @ltl name: formula</code> in D2, <code>%% @ltl name: formula</code> in Mermaid, <code>' @ltl name: formula</code> in PlantUML.</p>
-          <p>In Mermaid, a composite state's name stands for "in any state inside it".</p>
-        </details>
-      </div>
-    </form>
+    <details class="add-prop-wrap">
+      <summary>Add a property <span class="muted">(LTL)</span></summary>
+      <form id="add-prop" class="add-prop">
+        <div class="row">
+          <select id="tpl" aria-label="Property template"></select>
+        </div>
+        <div class="row two">
+          <select id="tplA" aria-label="State A"></select>
+          <select id="tplB" aria-label="State B"></select>
+        </div>
+        <input id="prop-name" type="text" placeholder="name (optional)" aria-label="Property name" pattern="[A-Za-z_][A-Za-z0-9_]*">
+        <input id="prop-formula" type="text" class="mono" placeholder="[] (A -> <> B)" aria-label="LTL formula" required>
+        <div class="row">
+          <button class="btn" type="submit">Add property</button>
+          <details class="help">
+            <summary>Syntax</summary>
+            <p>Use state names as propositions (quote names with spaces: <code>"my state"</code>).</p>
+            <p><code>[]</code> always · <code>&lt;&gt;</code> eventually · <code>U</code> until · <code>W</code> weak until · <code>V</code> release · <code>!</code> <code>&amp;&amp;</code> <code>||</code> <code>-&gt;</code> <code>&lt;-&gt;</code></p>
+            <p>Properties are stored in the source as comments: <code># @ltl name: formula</code> in D2, <code>%% @ltl name: formula</code> in Mermaid, <code>' @ltl name: formula</code> in PlantUML.</p>
+            <p>In Mermaid, a composite state's name stands for "in any state inside it".</p>
+          </details>
+        </div>
+      </form>
+    </details>
 
     <h2>States <span id="state-count" class="muted"></span></h2>
     <p id="initial-note" class="panel-note"></p>
@@ -122,7 +126,6 @@
 
 <footer class="footer-banner">
   <span class="footer-text">Verification powered by <a href="https://spinroot.com/spin/whatispin.html" target="_blank" rel="noopener">Spin</a> (BSD 3-Clause, Copyright &copy; 2016&ndash;2020 Gerard J. Holzmann) &middot; <a href="docs/licenses.html" target="_blank" rel="noopener">License &amp; Notices</a></span>
-  <a class="footer-about" href="about.html">About</a>
 </footer>
 
 <script type="module" src="src/app.js"></script>

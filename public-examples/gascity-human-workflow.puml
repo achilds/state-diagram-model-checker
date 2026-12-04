@@ -1,0 +1,121 @@
+' Gas City: Human User Workflow Statechart
+' Generated from analysis of https://github.com/gastownhall/gascity
+' 12/3/2026
+
+@startuml
+!pragma layout smetana
+skinparam backgroundColor #FAFAFA
+skinparam defaultFontName Helvetica
+skinparam state {
+  BackgroundColor #ECEFF1
+  BorderColor #546E7A
+  FontColor #263238
+  BackgroundColor<<setup>> #E3F2FD
+  BorderColor<<setup>> #1565C0
+  BackgroundColor<<operation>> #E8F5E9
+  BorderColor<<operation>> #2E7D32
+  BackgroundColor<<management>> #FFF3E0
+  BorderColor<<management>> #E65100
+  BackgroundColor<<system>> #F3E5F5
+  BorderColor<<system>> #7B1FA2
+  BackgroundColor<<dispatch>> #FFEBEE
+  BorderColor<<dispatch>> #C62828
+  BackgroundColor<<observing>> #E0F7FA
+  BorderColor<<observing>> #006064
+}
+
+title Gas City — Human Workflow Statechart
+
+state "City Created\nSupervisor + Orchestrator running" as city_running <<setup>>
+state "Rig Registered\nProject ready for work" as rig_added <<setup>>
+state "Work Dispatched\nFormula executing" as working <<dispatch>>
+state "Monitoring\nDashboard / CLI" as monitoring <<observing>>
+state "Diagnosing\ngc doctor" as diagnosing <<management>>
+state "Configuring\nEdit agents/formulas/orders" as configuring <<management>>
+state "Stopped\ngc stop" as stopped <<management>>
+
+' ── Initial creation ──
+[*] --> city_running : "gc init ~/my-city\n--template gascity\n--default-provider claude"
+
+' ── Rig registration ──
+city_running --> rig_added : "gc rig add ~/project"
+city_running --> city_running : "gc rig add <another>"
+city_running --> configuring : "Edit city.toml\nAdd formulas/agents/orders"
+
+' ── Operation: dispatch work ──
+rig_added --> working : "gc sling rig/provider\n\"task description\"\n--on <formula>"
+city_running --> working : "gc sling rig/provider\n\"task description\"\n--on <formula>"
+working --> monitoring : "Open Dashboard link\nor gc bd show <run-id>"
+monitoring --> monitoring : "Dashboard live view\ngc bd show --watch\ngc events --follow"
+monitoring --> working : "gc sling <next task>"
+
+rig_added --> configuring : "Add/edit formulas"
+working --> configuring : "Tune formula steps\nAdjust agent prompts"
+
+' ── Orders (automated dispatch) ──
+configuring --> working : "Order fires on trigger\n(cron / cooldown / event / condition)"
+
+' ── Diagnosis ──
+city_running --> diagnosing : "gc doctor"
+rig_added --> diagnosing : "gc doctor"
+working --> diagnosing : "gc doctor\ngc bd show (stuck bead)"
+diagnosing --> city_running : "Issue resolved"
+diagnosing --> configuring : "Fix config / restart"
+
+' ── Lifecycle ──
+city_running --> stopped : "gc stop ~/my-city"
+rig_added --> stopped : "gc stop ~/my-city"
+working --> stopped : "gc stop ~/my-city"
+stopped --> city_running : "gc start ~/my-city"
+stopped --> [*] : "Remove city"
+
+' ── Internal System State (concurrent with human workflow) ──
+
+state "System Internals" as internals {
+  state "Orchestrator Loop\n(every 30s tick)" as orchestrator <<system>> {
+    [*] --> evaluate_orders
+
+    state evaluate_orders <<system>>
+    state drive_formulas <<system>>
+    state reconcile_sessions <<system>>
+    state health_patrol <<system>>
+
+    evaluate_orders --> drive_formulas : "Order due?"
+    evaluate_orders --> health_patrol : "No order due"
+    drive_formulas --> reconcile_sessions : "Fan out ready beads\nto agents"
+    reconcile_sessions --> health_patrol : "Adopt/respawn\nsessions"
+    health_patrol --> evaluate_orders : "Next tick"
+
+    evaluate_orders : Evaluate order triggers
+    drive_formulas : Drive formula graphs\nFan out ready beads
+    reconcile_sessions : Adopt orphan sessions\nRespawn dead agents
+    health_patrol : Pool scale checks\nStore health probes
+  }
+  --
+  [*] --> waiting_state
+
+  state "Bead Store\n(Dolt / bd / file)" as bead_store <<system>>
+  state "Event Bus\n(SSE stream)" as event_bus <<system>>
+  state "Agent Sessions\n(tmux / subprocess / ACP / K8s)" as agent_sessions <<system>>
+
+  waiting_state --> bead_store : "Work persisted"
+  bead_store --> event_bus : "Fires events"
+  event_bus --> agent_sessions : "Agents pick up work"
+  agent_sessions --> bead_store : "Agents write results"
+}
+
+' ── System drives the working state ──
+working -[#7B1FA2,dashed]-> internals : "Orchestrator drives\nthe formula graph"
+
+' ── Legend ──
+legend right
+  |= Color |= Phase |
+  |<#E3F2FD>| Setup |
+  |<#E8F5E9>| Operation |
+  |<#FFF3E0>| Management |
+  |<#F3E5F5>| System (automatic) |
+  |<#FFEBEE>| Dispatch / Work |
+  |<#E0F7FA>| Observing |
+endlegend
+
+@enduml

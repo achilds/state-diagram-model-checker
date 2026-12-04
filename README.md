@@ -1,16 +1,9 @@
 # State Diagram Verifier
+I've wanted this tool for a long time - a formal checker for state-transition diagrams written in diagramming languages; [D2](https://d2lang.com), [Mermaid](https://mermaid.js.org/syntax/stateDiagram.html) and [PlantUML](https://plantuml.com/state-diagram). This tool turns the diagram into a Promela model and runs it through Spin model checker - entirely in the browser.
 
-I've wanted this tool for a long time. A checker for state-transition diagrams written in D2, Mermaid or PlantUML. It turns the diagram into a Promela model and runs it through Spin model checker. I've added support for variables and property definition in comments (see the Annotation Language guide) so you can define and check properties e.g; State A before B, never in both state A && B, var_value>1 when in state B, etc.
+I've added support for variables, property definitions, and a few useful constructs when missing from the respective diagram language (details in the [Annotation Language guide](https://achilds.github.io/state-diagram-model-checker/docs/annotations.html)) Annotations is how properties are specified for checking, e.g; State A before B, never in both state A && B, var_value>1 when in state B, etc.
 
-Verification is powered by Spin, run within your browser.
-
-Created by Adam Childs of [Taventry](https://taventry.com/): a provider of turnkey private, local AI solutions (software + hardware) for homes and family offices.
-
-A web page that model checks state-transition diagrams written in
-[D2](https://d2lang.com), as a [Mermaid](https://mermaid.js.org/syntax/stateDiagram.html)
-`stateDiagram-v2`, or as a [PlantUML](https://plantuml.com/state-diagram) state
-diagram, with [Spin](https://github.com/nimble-code/Spin). Everything runs in the
-browser; there is no server-side component.
+Verification is powered by [Spin](https://spinroot.com/spin/whatispin.html), run within your browser.  Spin is under BSD 3-Clause, Copyright © 2016–2020 Gerard J. Holzmann.  This project is not affiliated or endorsed by Spin or Gerard J. Holzmann.
 
 ## Run It
 

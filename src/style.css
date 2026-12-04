@@ -259,8 +259,10 @@ body.resizing iframe, body.resizing .viewport { pointer-events: none; }
   touch-action: none;
 }
 .viewport.dragging { cursor: grabbing; }
+body.panning { user-select: none; -webkit-user-select: none; }
 .canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .canvas svg { display: block; }
+.canvas svg .edgeLabel rect { rx: 4; ry: 4; }
 .diagram-message {
   position: absolute;
   inset: auto 12px 12px 12px;
@@ -277,7 +279,7 @@ body.resizing iframe, body.resizing .viewport { pointer-events: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 2.5px solid; background: transparent; }
 .sw-initial { border-color: #1a7f4b; }
-.sw-final { border-color: #1c2030; border-style: double; border-width: 4px; }
+.sw-final { border-color: var(--text); border-style: double; border-width: 4px; }
 .sw-dead { border-color: #c92a2a; background: #ffd8d8; }
 .sw-unreach { border-color: #98a1b3; border-style: dashed; }
 .sw-trace { border-color: #e8590c; background: #ffe8cc; }
@@ -360,6 +362,18 @@ body.resizing iframe, body.resizing .viewport { pointer-events: none; }
 .trace .marker { grid-template-columns: 1fr; color: var(--fail); font-weight: 600; cursor: default; padding-top: 4px; }
 .trace .marker:hover { background: none; }
 
+.add-prop-wrap { margin-top: 6px; }
+.add-prop-wrap > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  padding: 4px 0;
+  user-select: none;
+}
+.add-prop-wrap[open] > summary { margin-bottom: 6px; }
 .add-prop { display: flex; flex-direction: column; gap: 6px; }
 .add-prop .row { display: flex; gap: 6px; align-items: flex-start; }
 .add-prop .row.two > * { flex: 1; }
@@ -394,11 +408,46 @@ body.resizing iframe, body.resizing .viewport { pointer-events: none; }
 .footer-banner a { color: var(--accent); font-weight: 600; }
 .footer-about { margin-left: auto; white-space: nowrap; }
 
+@media (max-width: 1200px) {
+  .tagline { display: none; }
+}
 @media (max-width: 1100px) {
+  .layout { grid-template-columns: var(--source-w, minmax(240px, 32%)) minmax(0, 1fr) 310px; }
+}
+@media (max-width: 860px) {
   body { height: auto; }
+  .topbar { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+  .topbar-actions { flex-wrap: wrap; gap: 8px 12px; width: 100%; justify-content: space-between; }
+  .guide-links { flex-wrap: wrap; gap: 4px 10px; white-space: normal; }
+  .guide-label { display: none; }
+  .example-picker { max-width: 100%; }
+  .example-picker select { max-width: 100%; }
   .layout { grid-template-columns: 1fr; }
   .resizer { display: none; }
-  .pane-source { height: 60vh; }
-  .pane-diagram { height: 70vh; }
-  .tagline { display: none; }
+  .pane-source { height: 55vh; }
+  .pane-diagram { height: 60vh; }
+  .footer-banner { flex-wrap: wrap; justify-content: center; gap: 6px 12px; }
+  .footer-text { flex: 1 1 100%; }
+  /* hidden diagram: only the toolbar stays */
+  .pane-diagram.collapsed { height: auto; }
+  .pane-diagram.collapsed .viewport, .pane-diagram.collapsed .legend { display: none; }
+  .pane-diagram.collapsed .diagram-toolbar { border-bottom: none; }
+  /* a trace is selected but the diagram is hidden: draw the eye to Show */
+  .pane-diagram.attention .diagram-toolbar { animation: diagram-glow 1.6s ease-in-out infinite; }
+  .pane-diagram.attention #toggle-diagram {
+    background: var(--accent); border-color: var(--accent); color: #fff;
+    animation: diagram-glow 1.6s ease-in-out infinite;
+  }
+}
+.mobile-only { display: none; }
+@media (max-width: 860px) {
+  .mobile-only { display: inline-flex; }
+}
+@keyframes diagram-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 14px 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pane-diagram.attention .diagram-toolbar, .pane-diagram.attention #toggle-diagram { animation: none; }
+  .pane-diagram.attention .diagram-toolbar { box-shadow: inset 0 0 0 2px var(--accent); }
 }

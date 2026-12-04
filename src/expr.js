@@ -148,7 +148,10 @@ export function parseExpr(text, resolve) {
       if (toks[i++]?.op !== ')') throw new Error('missing ")"');
       return `(${e})`;
     }
-    if (t.op === '!') return `!${atom()}`;
+    if (t.op === '!') {
+      const a = atom();
+      return a.startsWith('!') ? `!(${a})` : `!${a}`;
+    }
     if (t.op === '+') return atom();
     if (t.op === '-') {
       const a = atom();

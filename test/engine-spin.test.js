@@ -74,12 +74,17 @@ describe('engine.js: end-to-end Spin + Clang wasm verification', () => {
     const buggy = await EXAMPLES.find((e) => e.name.startsWith('Car')).load();
     const { checks: buggyChecks } = await runVerify(buggy);
     assert.equal(buggyChecks.get('deadlock').status, 'pass');
-    assert.equal(buggyChecks.get('ltl:p1').status, 'fail'); // door_closed_while_moving
-    assert.equal(buggyChecks.get('ltl:p2').status, 'pass'); // parked_means_stopped
+    assert.equal(buggyChecks.get('ltl:p1').status, 'pass'); // parked_means_stopped
+    assert.equal(buggyChecks.get('ltl:p2').status, 'fail'); // cannot_be_moving_with_zero_speed
+    assert.equal(buggyChecks.get('ltl:p3').status, 'fail'); // can_open_door_while_moving
 
-    const fixed = buggy.replace('Moving --> Moving : coast [speed > 0] / speed--', 'Moving --> Moving : coast [speed > 1] / speed--');
+    const fixed = buggy
+      .replace('Closed --> Open : open', 'Closed --> Open : open [speed == 0]')
+      .replace('Moving --> Moving : coast [speed > 0] / speed--', 'Moving --> Moving : coast [speed > 1] / speed--');
     const { checks: fixedChecks } = await runVerify(fixed);
     assert.equal(fixedChecks.get('ltl:p1').status, 'pass');
+    assert.equal(fixedChecks.get('ltl:p2').status, 'pass');
+    assert.equal(fixedChecks.get('ltl:p3').status, 'pass');
   });
 
   test('isolates invalid LTL formulas as errors while still verifying valid LTL formulas', async () => {
