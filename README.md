@@ -4,7 +4,7 @@ https://github.com/user-attachments/assets/92b3d2dd-3b1e-489f-9305-d543b8e4f01b
 
 ----
 
-<img width="366" height="65" alt="Screenshot From 2026-12-04 12-41-35" src="https://github.com/user-attachments/assets/69abf607-2273-427d-b88d-bfa7304541bd" href="https://achilds.github.io/state-diagram-model-checker/"/>
+[![State Diagram Verifier](https://github.com/user-attachments/assets/69abf607-2273-427d-b88d-bfa7304541bd)](https://achilds.github.io/state-diagram-model-checker/)
 
 I've wanted this tool for a long time - a formal checker for state-transition diagrams written in diagramming languages; [D2](https://d2lang.com), [Mermaid](https://mermaid.js.org/syntax/stateDiagram.html) and [PlantUML](https://plantuml.com/state-diagram). This tool turns the diagram into a Promela model and runs it through Spin model checker - entirely in the browser.
 
