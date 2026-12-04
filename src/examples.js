@@ -96,22 +96,22 @@ note right of Vending : drops the item
 
 const CAR = `stateDiagram-v2
     %% Concurrent regions: the door and the engine run in parallel while
-    %% driving, and their guards look at each other ([Closed], speed).
+    %% driving, and their guards look at each other ([Door_Closed], speed).
     %% @var speed: 0..10
     [*] --> Parked
     Parked --> Driving : start
     state Driving {
-        [*] --> Closed
-        Closed --> Open : open
-        Open --> Closed : close
+        [*] --> Door_Closed
+        Door_Closed --> Door_Open : open
+        Door_Open --> Door_Closed : close
         --
         [*] --> Stopped
-        Stopped --> Moving : accelerate [Closed] / speed = 1
+        Stopped --> Moving : accelerate [Door_Closed] / speed = 1
         Moving --> Moving : accelerate [speed < 2] / speed++
         Moving --> Moving : coast [speed > 0] / speed--
         Moving --> Stopped : brake / speed = 0
     }
-    Driving --> Parked : park [Stopped && Closed]
+    Driving --> Parked : park [Stopped && Door_Closed]
 
     %% --- model checking ---
     %% @ltl parked_means_stopped: [] (Parked -> speed == 0)
@@ -119,7 +119,7 @@ const CAR = `stateDiagram-v2
     %%   it's missing a transition and needs guard adjustment!
     %% @ltl cannot_be_moving_with_zero_speed: [] (Moving -> speed != 0)
     %% a bug in real life?
-    %% @ltl can_open_door_while_moving: [] !(Moving && Open)
+    %% @ltl can_open_door_while_moving: [] !(Moving && Door_Open)
 `;
 
 const FULFIL = `stateDiagram-v2
