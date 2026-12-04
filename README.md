@@ -1,7 +1,7 @@
 # State Diagram Verifier
 I've wanted this tool for a long time - a formal checker for state-transition diagrams written in diagramming languages; [D2](https://d2lang.com), [Mermaid](https://mermaid.js.org/syntax/stateDiagram.html) and [PlantUML](https://plantuml.com/state-diagram). This tool turns the diagram into a Promela model and runs it through Spin model checker - entirely in the browser.
 
-I've added support for variables, property definitions, and a few useful constructs when missing from the respective diagram language (details in the [Annotation Language guide](https://achilds.github.io/state-diagram-model-checker/docs/annotations.html)) Annotations is how properties are specified for checking, e.g; State A before B, never in both state A && B, var_value>1 when in state B, etc.
+I've added support for variables, property definitions, and a few useful constructs when missing from the respective diagram language (details in the [Annotation Language guide](https://achilds.github.io/state-diagram-model-checker/docs/annotations.html)) This supports in-line definitions of properties for checking, e.g; State A before B, never in both state A && B, var_value>1 when in state B, etc.
 
 Verification is powered by [Spin](https://spinroot.com/spin/whatispin.html), run within your browser.  Spin is under BSD 3-Clause, Copyright © 2016–2020 Gerard J. Holzmann.  This project is not affiliated or endorsed by Spin or Gerard J. Holzmann.
 

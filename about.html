@@ -69,9 +69,8 @@
 <nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav>
 <article class="about">
   <h1>About</h1>
-  <p class="lede">I've wanted this tool for a long time - a formal checker for state-transition diagrams written in diagramming languages; D2, Mermaid and PlantUML. This tool turns the diagram into a Promela model and runs it through Spin model checker - entirely in the browser.
-    I've added support for variables and property definition in comments (see the <a href="docs/annotations.html">Annotation Language</a> guide).  These allow the model checker to check custom properties you define (e.g. State A before B, never in both state A && B, var_value>1 when in state B, etc.)
-
+  <p>I've wanted this tool for a long time - a formal checker for state-transition diagrams written in diagramming languages; D2, Mermaid and PlantUML. This tool turns the diagram into a Promela model and runs it through Spin model checker - entirely in the browser.</p>
+   <p> I've added support for variables and property definitions in comments (see the <a href="docs/annotations.html">Annotation Language</a> guide).  These allow the model checker to check custom properties you define (e.g. State A before B, never in both state A && B, var_value>1 when in state B, etc.).  Additional support in comments to improve expressivity when the diagram langauge lacks support (e.g. concurrent, fork/join, ...).</p>
   </p>
   <p>Verification is powered by <a href="https://spinroot.com/spin/whatispin.html" target="_blank" rel="noopener">Spin</a>, run client-side.</p>
   <p>Created by <strong>Adam Childs</strong>

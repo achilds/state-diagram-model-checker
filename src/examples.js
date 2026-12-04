@@ -29,7 +29,6 @@ Refunded.shape: oval
 # @ltl paid_orders_ship: [] (Paid -> <> Shipped)
 # @ltl pay_before_packing: !Packing W Paid
 # @ltl no_refund_after_delivery: [] (Delivered -> [] !Refunded)
-# @ltl always_completes: <> (Delivered || Refunded)
 `;
 
 const TRAFFIC = `# A pedestrian crossing. Every check passes.
