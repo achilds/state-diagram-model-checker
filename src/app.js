@@ -6,6 +6,15 @@ import { buildModel, walkTrace, leafStates, formatVars, isLtlOperator } from './
 import { EXAMPLES } from './examples.js';
 import { suggestFor, applyWithChanges, previewSuggestion, matchFixes } from './suggest.js';
 
+const MERMAID_MIN_URL = location.hostname === 'achilds.github.io'
+          ? new URL('https://cdn.taventry.com/mermaid-v1/mermaid.min.js')
+          : new URL('../vendor/mermaid/mermaid.min.js', import.meta.url);
+
+const D2_INDEX_JS_URL = location.hostname === 'achilds.github.io'
+          ? new URL('https://cdn.taventry.com/d2-v1/index.js')
+          : new URL('../vendor/d2/index.js', import.meta.url);
+
+
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'd2-model-checker:source';
 
@@ -702,7 +711,7 @@ function diagramMessage(text) {
 async function renderD2(source) {
   if (!d2) {
     $('diagram-status').textContent = 'Loading D2…';
-    const mod = await import('../vendor/d2/index.js');
+    const mod = await import(D2_INDEX_JS_URL);
     d2 = new mod.D2();
   }
   $('diagram-status').textContent = 'Rendering…';
@@ -803,7 +812,7 @@ let mermaidSandbox = null;
 async function renderMermaid(source) {
   if (!mermaidLib) {
     $('diagram-status').textContent = 'Loading Mermaid…';
-    await loadScript(new URL('../vendor/mermaid/mermaid.min.js', import.meta.url).href);
+    await loadScript(new URL(MERMAID_MIN_URL, import.meta.url).href);
     globalThis.mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',

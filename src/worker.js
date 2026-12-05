@@ -9,7 +9,12 @@ import { buildModel } from './model.js';
 import { verify } from './engine.js';
 
 const SPIN_URL = new URL('../vendor/spin.wasm', import.meta.url);
-const CLANG_URL = new URL('../vendor/clang/bundle.js', import.meta.url);
+
+//const CLANG_URL = new URL('https://cdn.taventry.com/clang-v1/clang/bundle.js', import.meta.url);
+//host large files from cdn to stay under github pages cap
+const CLANG_URL = location.hostname === 'achilds.github.io'
+          ? new URL('https://cdn.taventry.com/clang-v1/clang/bundle.js')
+          : new URL('../vendor/clang/bundle.js', import.meta.url);
 
 // pan.c is pre-ANSI-flavoured C and expects signals and process clocks.
 const CFLAGS = [

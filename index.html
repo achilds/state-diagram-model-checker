@@ -6,8 +6,32 @@
 <!-- 'unsafe-eval' is needed by D2: its layout engines (dagre and ELK) run JavaScript from strings.
      font-src data: is for the fonts D2 embeds in its SVGs.
      Inline scripts stay blocked. The About and guide pages keep the stricter policy without these. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval';worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://cdn.taventry.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://cdn.taventry.com;object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>State Diagram Verifier</title>
+<meta name="description" content="Check D2, Mermaid and PlantUML state diagrams for deadlocks, unreachable states and LTL properties with the Spin model checker, running entirely in your browser.">
+<meta name="keywords" content="state diagram, statechart, model checking, Spin, Promela, LTL, D2, Mermaid, PlantUML, verification">
+<meta name="author" content="Adam Childs">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#3b5bdb">
+<link rel="canonical" href="https://achilds.github.io/state-diagram-model-checker/">
+<!-- Link previews (Slack, LinkedIn, Mastodon, etc.) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="State Diagram Verifier">
+<meta property="og:title" content="State Diagram Verifier">
+<meta property="og:description" content="D2, Mermaid and PlantUML state diagrams verified by Spin in your browser: deadlocks, unreachable states and LTL properties, with counterexamples drawn on the diagram.">
+<meta property="og:url" content="https://achilds.github.io/state-diagram-model-checker/">
+<meta property="og:image" content="https://achilds.github.io/state-diagram-model-checker/docs/meta_image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The State Diagram Verifier showing a D2 order workflow, its rendered diagram, and Spin check results with a failing deadlock check.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://achilds.github.io/state-diagram-model-checker/docs/meta_image.png">
+<meta name="twitter:image:alt" content="The State Diagram Verifier showing a D2 order workflow, its rendered diagram, and Spin check results with a failing deadlock check.">
+<meta name="twitter:title" content="State Diagram Verifier">
+<meta name="twitter:description" content="D2, Mermaid and PlantUML state diagrams verified by Spin in your browser.">
+
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1l7 7-7 7-7-7z%27 fill=%27none%27 stroke=%27%233b5bdb%27 stroke-width=%272%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="src/style.css">
 </head>

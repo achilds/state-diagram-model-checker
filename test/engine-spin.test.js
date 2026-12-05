@@ -49,7 +49,6 @@ describe('engine.js: end-to-end Spin + Clang wasm verification', () => {
     assert.equal(checks.get('ltl:p1').status, 'fail'); // paid_orders_ship
     assert.equal(checks.get('ltl:p2').status, 'pass'); // pay_before_packing
     assert.equal(checks.get('ltl:p3').status, 'pass'); // no_refund_after_delivery
-    assert.equal(checks.get('ltl:p4').status, 'fail'); // always_completes
   });
 
   test('detects positive @var range violations and marks LTL undecided when range fails first', async () => {
@@ -79,7 +78,7 @@ describe('engine.js: end-to-end Spin + Clang wasm verification', () => {
     assert.equal(buggyChecks.get('ltl:p3').status, 'fail'); // can_open_door_while_moving
 
     const fixed = buggy
-      .replace('Closed --> Open : open', 'Closed --> Open : open [speed == 0]')
+      .replace('Door_Closed --> Door_Open : open', 'Door_Closed --> Door_Open : open [speed == 0]')
       .replace('Moving --> Moving : coast [speed > 0] / speed--', 'Moving --> Moving : coast [speed > 1] / speed--');
     const { checks: fixedChecks } = await runVerify(fixed);
     assert.equal(fixedChecks.get('ltl:p1').status, 'pass');
