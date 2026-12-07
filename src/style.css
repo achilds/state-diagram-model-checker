@@ -9,6 +9,7 @@
   --accent-text: #ffffff;
   --verify: #512888;
   --verify-text: #ffffff;
+  --verify-ring: #512888;  /* purple ring outside the white border; shows on light panels */
   --pass: #1a7f4b;
   --pass-bg: #e6f4ec;
   --fail: #c92a2a;
@@ -32,6 +33,7 @@
     --accent-text: #10131c;
     --verify: #512888;
     --verify-text: #ffffff;
+    --verify-ring: transparent;
     --pass: #5fd08f;
     --pass-bg: #173524;
     --fail: #ff8787;
@@ -73,7 +75,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .logo { color: var(--accent); font-size: 18px; }
 .tagline { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-actions { display: flex; align-items: center; gap: 18px; }
-.guide-links { color: var(--muted); font-size: 13px; display: flex; gap: 8px; white-space: nowrap; }
+.guide-links { color: var(--muted); font-size: 15px; display: flex; gap: 8px; white-space: nowrap; }
 .guide-links a { color: var(--accent); text-decoration: none; }
 .guide-links a:hover { text-decoration: underline; }
 .example-picker { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
@@ -128,8 +130,9 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-
 .btn.small { padding: 2px 9px; font-size: 12.5px; }
 .btn.primary {
   background: var(--verify);
-  border-color: var(--verify);
+  border-color: #ffffff;
   color: var(--verify-text);
+  box-shadow: 0 0 0 1px var(--verify-ring);
   font-weight: 600;
   padding: 8px 22px;
 }

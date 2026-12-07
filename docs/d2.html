@@ -294,7 +294,7 @@ Checkout -&gt; Done: finish
 </div>
 
 <h2 id="concurrency" data-short="Concurrency">Concurrent regions with <code>@concurrent</code></h2>
-<p>D2 has no notation for "these run at the same time", so the checker adds one. <code># @concurrent: Car</code> makes every container directly inside <code>Car</code> a region, and the regions run side by side while <code>Car</code> is active. Use <code>@initial</code> to say where each region starts.</p>
+<p>D2 has no notation for "these run at the same time," so we add <code>concurrent</code> support in the annotation language.  </code><code># @concurrent: Car</code> makes every container directly inside <code>Car</code> a region, and the regions run side by side while <code>Car</code> is active. Use <code>@initial</code> to say where each region starts.</p>
 <figure class="ex">
 <figcaption>A car whose door and engine run in parallel</figcaption>
 <pre># @concurrent: Car

@@ -64,7 +64,7 @@ pre code { background: none; padding: 0; font-size: inherit; }
 .brand .logo { color: var(--accent); font-size: 18px; }
 .tagline { color: var(--muted); font-size: 13px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-actions { display: flex; align-items: center; gap: 18px; }
-.guide-links { color: var(--muted); font-size: 13px; line-height: 1.45; display: flex; gap: 8px; white-space: nowrap; }
+.guide-links { color: var(--muted); font-size: 15px; line-height: 1.45; display: flex; gap: 8px; white-space: nowrap; }
 .guide-links a { color: var(--accent); text-decoration: none; }
 .guide-links a:hover { text-decoration: underline; }
 /* the page you are on: plain text colour with a heavy underline, so nothing shifts */
