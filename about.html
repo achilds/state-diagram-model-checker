@@ -74,8 +74,8 @@
 <nav class="toc" aria-label="On this page"><p>On this page</p><ol></ol></nav>
 <article class="about">
   <h1>About</h1>
-  <p>I've wanted this tool for a long time - a formal checker for state-transition diagrams written in diagramming languages; D2, Mermaid and PlantUML. This tool turns the diagram into a Promela model and runs it through Spin model checker - entirely in the browser.</p>
-   <p> I've added support for variables and property definitions in comments (see the <a href="docs/annotations.html">Annotation Language</a> guide).  These allow the model checker to check custom properties you define (e.g. State A before B, never in both state A && B, var_value>1 when in state B, etc.).  Additional support in comments to improve expressivity when the diagram langauge lacks support (e.g. concurrent, fork/join, ...).</p>
+  <p>I've wanted this tool for a long time - a formal checker for state-transition diagrams written in diagramming languages: D2, Mermaid and PlantUML. This tool turns the diagram into a Promela model and runs it through the Spin model checker - all in the browser.</p>
+   <p> I've added support for variables and property definitions in comments (see the <a href="docs/annotations.html">Annotation Language</a> guide).  These allow the model checker to check custom properties you define (e.g. State A before B, never in both state A && B, var_value>1 when in state B, etc.).  Additional support in comments to improve expressivity when the diagram language lacks support (e.g. concurrent, fork/join, ...).</p>
   </p>
   <p>Verification is powered by <a href="https://spinroot.com/spin/whatispin.html" target="_blank" rel="noopener">Spin</a>, run client-side.</p>
   <p>Created by <strong>Adam Childs</strong>
@@ -102,7 +102,7 @@
 
       <!-- Stage 1 container: Diagram to Promela -->
       <rect x="12" y="12" width="796" height="172" rx="10" fill="var(--surface-2)" stroke="var(--border)" />
-      <text x="26" y="34" font-size="11.5" font-weight="700" fill="var(--accent)" letter-spacing="0.06em">1. DIAGRAM SOURCE → PROMELA MODEL (MAIN THREAD &amp; WORKER)</text>
+      <text x="26" y="34" font-size="13" font-weight="700" fill="var(--accent)">1. Diagram source to Promela model</text>
 
       <!-- Inputs -->
       <rect x="28" y="48" width="142" height="34" rx="6" fill="var(--surface)" stroke="var(--border)" />
@@ -157,7 +157,7 @@
 
       <!-- Stage 2 container: Spin in Worker -->
       <rect x="12" y="212" width="796" height="204" rx="10" fill="var(--surface-2)" stroke="var(--border)" />
-      <text x="26" y="234" font-size="11.5" font-weight="700" fill="var(--accent)" letter-spacing="0.06em">2. IN-BROWSER SPIN VERIFICATION (WEB WORKER · worker.js + engine.js + WASI MemFS)</text>
+      <text x="26" y="234" font-size="13" font-weight="700" fill="var(--accent)">2. Verification with Spin</text>
 
       <!-- Spin -a -->
       <rect x="28" y="246" width="176" height="74" rx="6" fill="var(--surface)" stroke="var(--border)" />
