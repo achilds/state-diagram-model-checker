@@ -6,16 +6,15 @@
   --border: #d9dce3;
   --text: #1c2030;
   --muted: #667085;
-  --accent: #3b5bdb;
-  --accent-soft: #edf1fd;
+  --accent: #512888;
+  --accent-soft: #f1ecf8;
   --pass: #1a7f4b;
   --pass-bg: #e6f4ec;
   --fail: #c92a2a;
   --fail-bg: #fdecec;
   --warn: #a15c00;
   --warn-bg: #fdf3dc;
-  --code-comment: #6b7590;
-  --code-directive: #7a3fb8;
+  --code-comment: #4e7a3a;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: light dark;
@@ -28,16 +27,15 @@
     --border: #343a48;
     --text: #e6e8ee;
     --muted: #9aa3b5;
-    --accent: #7c93f5;
-    --accent-soft: #232a45;
+    --accent: #b79ce8;
+    --accent-soft: #2d2540;
     --pass: #5fd08f;
     --pass-bg: #173524;
     --fail: #ff8787;
     --fail-bg: #3d1c1c;
     --warn: #f2c14e;
     --warn-bg: #3a2e12;
-    --code-comment: #8590a8;
-    --code-directive: #c9a2f5;
+    --code-comment: #6a9955;
   }
 }
 
@@ -157,7 +155,7 @@ figure.ex figcaption a.open { color: var(--accent); }
 figure.ex figcaption button:hover, figure.ex figcaption a:hover { background: var(--bg); }
 figure.ex pre { margin: 0; padding: 12px 14px; overflow-x: auto; font: 13px/1.5 var(--mono); }
 figure.ex pre .c { color: var(--code-comment); }
-figure.ex pre .d { color: var(--code-directive); }
+figure.ex pre .d { color: var(--code-comment); }
 figure.ex.bad figcaption { background: var(--fail-bg); }
 figure.ex.bad figcaption .title::before { content: "✗ "; color: var(--fail); }
 figure.ex.good figcaption .title::before { content: "✓ "; color: var(--pass); }

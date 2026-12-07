@@ -5,8 +5,10 @@
   --border: #d9dce3;
   --text: #1c2030;
   --muted: #667085;
-  --accent: #3b5bdb;
+  --accent: #512888;
   --accent-text: #ffffff;
+  --verify: #512888;
+  --verify-text: #ffffff;
   --pass: #1a7f4b;
   --pass-bg: #e6f4ec;
   --fail: #c92a2a;
@@ -23,11 +25,13 @@
     --bg: #14161c;
     --surface: #1c1f27;
     --surface-2: #252934;
-    --border: #343a48;
+    --border: #676c77;
     --text: #e6e8ee;
     --muted: #9aa3b5;
-    --accent: #7c93f5;
+    --accent: #b79ce8;
     --accent-text: #10131c;
+    --verify: #512888;
+    --verify-text: #ffffff;
     --pass: #5fd08f;
     --pass-bg: #173524;
     --fail: #ff8787;
@@ -85,6 +89,18 @@ select, input[type="text"] {
   width: 100%;
 }
 .example-picker select { width: auto; }
+/* Make the Examples menu stand out: white text and border on black, in both themes.
+   Focus keeps its solid 2px accent outline. */
+.example-picker select {
+  border-color: #ffffff;
+  background-color: #000000;
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.example-picker select:hover { background-color: #1f1f1f; }
+.example-picker select option { color: var(--text); background-color: var(--surface); font-weight: 400; }
 input.mono { font-family: var(--mono); font-size: 12.5px; }
 select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-visible {
   outline: 2px solid var(--accent);
@@ -103,9 +119,9 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-
 .btn:hover { background: var(--surface-2); }
 .btn.small { padding: 2px 9px; font-size: 12.5px; }
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  background: var(--verify);
+  border-color: var(--verify);
+  color: var(--verify-text);
   font-weight: 600;
   padding: 8px 22px;
 }
@@ -296,7 +312,7 @@ body.panning { user-select: none; -webkit-user-select: none; }
 .canvas .mc-tracing .mc-el.mc-on { opacity: 1; }
 .canvas .mc-node.mc-on :is(.shape > *, .label-container, polygon) { stroke: #e8590c !important; stroke-width: 5px !important; }
 .canvas .mc-edge.mc-on path, .canvas path.mc-edge.mc-on { stroke: #e8590c !important; stroke-width: 4px !important; }
-.canvas .mc-node.mc-focus :is(.shape > *, .label-container, polygon) { stroke: #3b5bdb !important; stroke-width: 6px !important; }
+.canvas .mc-node.mc-focus :is(.shape > *, .label-container, polygon) { stroke: #512888 !important; stroke-width: 6px !important; }
 .canvas .mc-badge circle { fill: #e8590c; stroke: #ffffff; stroke-width: 2px; }
 .canvas .mc-badge.loop circle { fill: #c92a2a; }
 .canvas .mc-badge text { fill: #ffffff; font: 700 13px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }

@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 430" width="820" height="430" role="img" aria-labelledby="arch-title arch-desc">
   <style>
-    svg { --surface: #ffffff; --surface-2: #f0f1f4; --border: #d9dce3; --text: #1c2030; --muted: #667085; --accent: #3b5bdb; --accent-soft: #edf1fd;
+    svg { --surface: #ffffff; --surface-2: #f0f1f4; --border: #d9dce3; --text: #1c2030; --muted: #667085; --accent: #512888; --accent-soft: #f1ecf8;
           --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
           font-family: var(--sans); }
     @media (prefers-color-scheme: dark) {
-      svg { --surface: #1c1f27; --surface-2: #252934; --border: #343a48; --text: #e6e8ee; --muted: #9aa3b5; --accent: #7c93f5; --accent-soft: #232a45; }
+      svg { --surface: #1c1f27; --surface-2: #252934; --border: #343a48; --text: #e6e8ee; --muted: #9aa3b5; --accent: #b79ce8; --accent-soft: #2d2540; }
     }
     .mono { font-family: var(--mono); }
   </style>
