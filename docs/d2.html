@@ -11,16 +11,21 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="../index.html"><span class="logo" aria-hidden="true">◇</span>State Diagram Verifier</a>
-  <nav class="langs" aria-label="Guides">
-    <a href="annotations.html">Annotation Language</a>
-    <a href="d2.html" aria-current="page">D2</a>
-    <a href="mermaid.html">Mermaid</a>
-    <a href="plantuml.html">PlantUML</a>
-  </nav>
-  <span class="spacer"></span>
-  <a class="top-link" href="../about.html">About</a>
-  <a class="btn-link" href="../index.html">Open the checker</a>
+  <a class="brand" href="../index.html">
+    <span class="logo" aria-hidden="true">◇</span>
+    <span class="brand-name">State Diagram Verifier</span>
+    <span class="tagline">D2, Mermaid and PlantUML state diagrams verified by Spin in your browser</span>
+  </a>
+  <div class="topbar-actions">
+    <nav class="guide-links" aria-label="Language guides and info"><span class="guide-label">Guides:</span>
+      <a href="annotations.html">Annotation Language</a>
+      | <a href="d2.html" aria-current="page">D2</a>
+      | <a href="mermaid.html">Mermaid</a>
+      | <a href="plantuml.html">PlantUML</a>
+      | <a href="../about.html">About</a>
+    </nav>
+    <a class="btn-link" href="../index.html">Open the checker</a>
+  </div>
 </header>
 
 <div class="layout">
@@ -62,33 +67,35 @@
 
 <h2 id="first" data-short="A first diagram">A first diagram</h2>
 <figure class="ex">
-<figcaption>A turnstile</figcaption>
-<pre># A coin-operated turnstile.
-Locked -&gt; Unlocked: coin
-Unlocked -&gt; Locked: push
-Unlocked -&gt; Unlocked: coin
+<figcaption>A coin-deposit locker</figcaption>
+<pre># A coin-deposit locker: insert a coin and set a code to lock it,
+# then enter the code to unlock it.
+Available -&gt; Paid: insert coin
+Paid -&gt; Locked: set code
+Locked -&gt; Locked: wrong code
+Locked -&gt; Available: enter code
 
 # --- model checking ---
-# @initial: Locked
-# @ltl can_always_unlock: [] &lt;&gt; Unlocked
-# @ltl push_locks_it: [] (Unlocked -&gt; &lt;&gt; Locked)
+# @initial: Available
+# @ltl can_always_lock: [] &lt;&gt; Locked
+# @ltl code_opens_it: [] (Locked -&gt; &lt;&gt; Available)
 </pre>
 <ul class="result">
   <li class="pass">Every state is reachable, and there are no deadlocks.</li>
-  <li class="pass"><code>can_always_unlock</code> holds.</li>
-  <li class="fail"><code>push_locks_it</code> fails. The counterexample feeds coins forever, so nobody ever pushes.</li>
+  <li class="pass"><code>can_always_lock</code> holds.</li>
+  <li class="fail"><code>code_opens_it</code> fails. The counterexample enters a wrong code forever, so the locker never opens.</li>
 </ul>
 </figure>
 <h2 id="reading" data-short="How diagrams are read">How the checker reads a diagram</h2>
 <div class="callout reads"><span class="tag">How the checker reads it</span>
 <p><strong>A transition is a possibility, not an input.</strong> The event name on an arrow is only a label. Nothing waits for a coin to be inserted. Whenever a transition is possible, the checker assumes it may happen. It then explores every order in which things could happen, including the unluckiest ones.</p>
 </div>
-<p>This is why <code>push_locks_it</code> fails. "Coin again" is always possible, so one possible run is coin, coin, coin, forever. The checker has no notion of <em>fairness</em>, meaning "every option eventually gets its turn". To rule out a loop like this, limit it with a guard, as shown in <a href="#guards">Guards</a>.</p>
+<p>This is why <code>code_opens_it</code> fails. "Wrong code" is always possible, so one possible run is wrong code, wrong code, wrong code, forever. The checker has no notion of <em>fairness</em>, meaning "every option eventually gets its turn". To rule out a loop like this, limit it with a guard, as shown in <a href="#guards">Guards</a>.</p>
 <p>The rest of how a D2 diagram becomes a state machine:</p>
 <ul>
   <li><strong>States</strong> are shapes that take part in at least one connection. A shape with no connections is left out, with a warning. Shapes of type <code>text</code>, <code>image</code>, <code>code</code>, <code>class</code> and <code>sql_table</code> are never states, so you can annotate freely with them.</li>
   <li><strong>Names</strong>: refer to a state by its D2 key, not its label. In <code>idle: Waiting for a card</code>, the state is called <code>idle</code>. Keys are case-insensitive, as in D2 itself, so <code>Idle</code> and <code>idle</code> are the same state. States inside containers are named by path, such as <code>Checkout.Cart</code>.</li>
-  <li><strong>Initial state</strong>: D2 has no notation for it, so name it with <code># @initial: Locked</code>. Without that comment, the checker uses every state that no other state leads into, or the first state if there are none. Several initial states mean "start in any one of these", not "start in all of them".</li>
+  <li><strong>Initial state</strong>: D2 has no notation for it, so name it with <code># @initial: Available</code>. Without that comment, the checker uses every state that no other state leads into, or the first state if there are none. Several initial states mean "start in any one of these", not "start in all of them".</li>
   <li><strong>Final states</strong>: name them with <code># @final: Done, Cancelled</code>. Without that comment, there are none, so any state with no way out is reported as a deadlock.</li>
   <li><strong>Final does not mean must stop.</strong> A final state may still have transitions out. It only means that stopping there is fine.</li>
   <li><strong>Duplicate connections</strong> with the same label between the same two states count as one transition.</li>

@@ -89,22 +89,30 @@ select, input[type="text"] {
   width: 100%;
 }
 .example-picker select { width: auto; }
-/* Make the Examples menu stand out: white text and border on black, in both themes.
-   Focus keeps its solid 2px accent outline. */
+/* Make the Examples menu stand out: white text on a dark fill.
+   Light mode uses black (the page background is near-white there); dark mode
+   uses the page background. The border uses the accent so it shows on the white
+   light-mode top bar, and color-scheme: dark makes the browser draw a light
+   dropdown arrow. Focus keeps its solid 2px accent outline. */
 .example-picker select {
-  border-color: #ffffff;
-  background-color: #000000;
+  --picker-bg: #000000;
+  color-scheme: dark;
+  border-color: var(--accent);
+  background-color: var(--picker-bg);
   color: #ffffff;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.example-picker select:hover { background-color: #1f1f1f; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .example-picker select { --picker-bg: var(--bg); border-color: #ffffff; }
+}
+:root[data-theme="dark"] .example-picker select { --picker-bg: var(--bg); border-color: #ffffff; }
+.example-picker select:hover { background-color: color-mix(in srgb, var(--picker-bg) 85%, #ffffff); }
 .example-picker select option { color: var(--text); background-color: var(--surface); font-weight: 400; }
 input.mono { font-family: var(--mono); font-size: 12.5px; }
 select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 .btn {

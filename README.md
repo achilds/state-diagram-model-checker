@@ -23,7 +23,7 @@ python3 -m http.server 8000     # any static file server works
 ```
 
 It must be served over http(s); opening `index.html` as a `file://` URL does not
-work (module workers and wasm fetches are blocked there).
+work (browser disallows module workers and wasm fetches).
 
 Each language has a guide (also linked from the app's top bar):
 [D2](docs/d2.html), [Mermaid](docs/mermaid.html) and
@@ -33,7 +33,7 @@ notation is read, and workarounds, with examples that open in the checker.
 The first Verify downloads the in-browser C compiler (about 100 MB, then cached
 by the browser). After that a run takes roughly 4 s per verifier build.
 
-## What it checks
+## Checks Available
 
 The language is detected from the source: a diagram that starts with
 `stateDiagram` or `stateDiagram-v2` is Mermaid, one inside `@startuml` …
@@ -60,7 +60,7 @@ An annotation language for property checking lives in comments, so the file stay
 ```
 
 In Mermaid the same directives go in `%%` comments, and `[*]` already says
-which states are initial and final (a directive overrides it):
+which states are initial and final:
 
 ```mermaid
 stateDiagram-v2
@@ -202,7 +202,7 @@ D2 / Mermaid text ──src/d2parse.js | src/mermaidparse.js──▶ graph ─�
 with a file copy (WASI has no subprocesses; the generated Promela has no
 macros), and `build/termios.h` stubs out terminal handling.
 
-## Limits
+## Limitations
 
 - The D2 reader covers what state diagrams use (containers, chains, `<-`,
   `<->`, labels, classes, styles). Globs, imports and `layers`/`scenarios`
