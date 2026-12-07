@@ -30,6 +30,16 @@ Each language has a guide (also linked from the app's top bar):
 [PlantUML](docs/plantuml.html). Each covers what is supported, how ambiguous
 notation is read, and workarounds, with examples that open in the checker.
 
+### Using it with AI agents
+
+- [AGENTS.md](AGENTS.md) tells an agent how to model code as a state diagram
+  and hand you a `#src=` link that opens it in the checker.
+- The [state-diagram-verifier-mermaid](skills/state-diagram-verifier-mermaid/SKILL.md)
+  skill packs the Mermaid syntax, the annotation language and the link format
+  into one file for agents that load skills. For Claude Code, copy the
+  `skills/state-diagram-verifier-mermaid` folder into `~/.claude/skills/` (all
+  projects) or `.claude/skills/` (one project).
+
 The first Verify downloads the in-browser C compiler (about 100 MB, then cached
 by the browser). After that a run takes roughly 4 s per verifier build.
 

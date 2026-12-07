@@ -1,0 +1,48 @@
+stateDiagram-v2
+    %% Symphony (openai/symphony) - human workflow, read from the source.
+    %% Repo: https://github.com/openai/symphony
+    %% Source: elixir/ (mix setup, ./bin/symphony), WORKFLOW.md tracker/workspace/hooks config,
+    %%         orchestrator poll+reconcile loop, Codex app-server runner (max_turns),
+    %%         LiveView dashboard + /api/v1/state.
+    %% @var turns: 0..10
+    %% @var started: bool
+    [*] --> Cloned : git clone + mise install
+    Cloned --> Cloned : mix setup
+    Cloned --> WorkflowReady : edit WORKFLOW.md
+    WorkflowReady --> ServiceRunning : ./bin/symphony ./WORKFLOW.md / started = true
+    ServiceRunning --> Idle : poll for candidate issues
+    ServiceRunning --> EditingConfig : edit WORKFLOW.md
+    ServiceRunning --> Dashboard : open http://localhost:4000/
+    ServiceRunning --> Stopped : Ctrl+C
+    Idle --> WorkDispatched : issue lands in active state
+    Idle --> EditingConfig : edit WORKFLOW.md
+    Idle --> IssueStateChange : move issue to Done
+    Idle --> Dashboard : open http://localhost:4000/
+    Idle --> Stopped : Ctrl+C
+    WorkDispatched --> AgentRunning : codex app-server launched
+    WorkDispatched --> IssueStateChange : move issue to terminal
+    WorkDispatched --> Dashboard : open http://localhost:4000/
+    WorkDispatched --> Stopped : Ctrl+C
+    AgentRunning --> AgentRunning : turn [turns < 10] / turns++
+    AgentRunning --> Idle : worker exits normally
+    AgentRunning --> Reviewing : issue to Human Review
+    AgentRunning --> IssueStateChange : move issue to terminal
+    AgentRunning --> Dashboard : open http://localhost:4000/
+    AgentRunning --> Stopped : Ctrl+C
+    Reviewing --> WorkDispatched : approve, land skill runs
+    Reviewing --> AgentRunning : request changes (rework)
+    EditingConfig --> ServiceRunning : config reloaded
+    EditingConfig --> Stopped : Ctrl+C
+    IssueStateChange --> Idle : reconciliation releases claim
+    Dashboard --> Api : curl /api/v1/state
+    Dashboard --> ViewingLogs : check session logs
+    Dashboard --> Stopped : Ctrl+C
+    Api --> Api : POST /api/v1/refresh
+    ViewingLogs --> Dashboard : back to dashboard
+    ViewingLogs --> Stopped : Ctrl+C
+    Stopped --> ServiceRunning : ./bin/symphony ./WORKFLOW.md
+    Stopped --> [*] : rm -rf workspaces
+
+    %% @ltl run_needs_service: [] (AgentRunning -> started)
+    %% @ltl turns_bounded: [] (AgentRunning -> turns <= 10)
+    %% @ltl never_running_and_stopped: [] !(AgentRunning && Stopped)

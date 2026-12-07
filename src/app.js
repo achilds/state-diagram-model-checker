@@ -57,6 +57,7 @@ function setSource(text) {
 }
 
 function onSourceChanged() {
+  resetShare();
   try {
     localStorage.setItem(STORE_KEY, editor.value);
   } catch {
@@ -1157,6 +1158,73 @@ $('clear-trace').addEventListener('click', () => {
 });
 
 // New / clear: empties the source (the drawing, results and trace go with it);
+// ---------------------------------------------------------------------------
+// Share: the first click puts a "#src=<base64url>" link to the current source
+// in the address bar (the same format the guides use, read by sourceFromHash);
+// the second click copies it. Any edit to the source resets the button.
+let shareUrl = null;
+function encodeSource(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function setShareLabel(text, title) {
+  const btn = $('share-source');
+  if (!btn) return;
+  btn.querySelector('.share-label').textContent = text;
+  btn.title = title;
+}
+function resetShare() {
+  if (shareUrl === null) return;
+  shareUrl = null;
+  // the link in the address bar no longer matches the editor
+  if (location.hash.startsWith('#src=')) history.replaceState(null, '', location.pathname + location.search);
+  setShareLabel('Share', 'Make a link that opens this diagram');
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // older browsers, or clipboard permission refused: copy through a hidden field
+    const ta = h('textarea', { 'aria-hidden': 'true', style: 'position:fixed;opacity:0;pointer-events:none' });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* not supported */ }
+    ta.remove();
+    editor.focus({ preventScroll: true });
+    return ok;
+  }
+}
+$('share-source').addEventListener('click', async () => {
+  if (!editor.value.trim()) {
+    setStatus('There is nothing to share yet.', true);
+    return;
+  }
+  if (shareUrl === null) {
+    // flush a pending debounced edit so the link has the latest text
+    if (inputTimer) { clearTimeout(inputTimer); inputTimer = 0; onSourceChanged(); }
+    const url = new URL(location.href);
+    url.hash = 'src=' + encodeSource(editor.value);
+    shareUrl = url.href;
+    history.replaceState(null, '', shareUrl);
+    setShareLabel('Copy link', 'Copy the link in the address bar');
+    setStatus(shareUrl.length > 8000
+      ? `Link ready (${shareUrl.length.toLocaleString()} characters; some apps cut long links). Click Copy link.`
+      : 'Link ready in the address bar. Click Copy link to copy it.');
+    return;
+  }
+  if (await copyText(shareUrl)) {
+    setShareLabel('Copied', 'The link is on the clipboard');
+    setStatus('Link copied. Opening it replaces the editor contents with this diagram.');
+  } else {
+    setStatus('Could not copy automatically. Copy the link from the address bar.', true);
+  }
+});
+
 // the core checks stay listed as "not run". Requires a second click within 3s
 // when the editor is non-empty, and uses the editor's own edit so Ctrl+Z undoes it.
 let clearArmTimer = 0;

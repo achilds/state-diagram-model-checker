@@ -21,6 +21,30 @@ Everything runs in the user's browser. A diagram passed in the URL fragment
 (`#src=…`) is never sent to any server, so the tool is safe to use with
 models of private code.
 
+## A ready-made skill for Mermaid
+
+If your agent loads skills, use **state-diagram-verifier-mermaid** instead of
+re-reading this file each time. It is one self-contained Markdown file with:
+
+- the Mermaid `stateDiagram-v2` syntax the checker understands;
+- the full annotation language (`@var`, `@ltl`, `@initial`, `@final`, guards
+  and actions);
+- the LTL precedence traps, and how the checker reads composites, regions,
+  choice and fork/join;
+- workarounds for unsupported features, and a table mapping code to diagram
+  elements;
+- three examples that pass every check;
+- how to build the `#src=` link, with the 8,000-character limit;
+- a checklist to run before handing a diagram to the user.
+
+It covers Mermaid only. For D2 or PlantUML, use this file and the language
+guides.
+
+- Read it: https://achilds.github.io/state-diagram-model-checker/skills/state-diagram-verifier-mermaid/SKILL.md
+- Source: https://github.com/achilds/state-diagram-model-checker/tree/main/skills/state-diagram-verifier-mermaid
+- Claude Code: copy the folder into `~/.claude/skills/` (all projects) or
+  `.claude/skills/` (one project).
+
 ## When to reach for it
 
 Use it whenever code has a **lifecycle**, a **protocol** or a **workflow**, and

@@ -1,0 +1,31 @@
+stateDiagram-v2
+    %% Gas City (gastownhall/gascity) - human workflow, read from the source.
+    %% Repo: https://github.com/gastownhall/gascity
+    %% Source: cmd/gc (gc init|rig add|sling|doctor|stop|start), city.toml config,
+    %%         internal/orchestrator loop, internal/session state machine.
+    %% @var rigs: 0..4
+    [*] --> CityRunning : gc init ~/my-city
+    CityRunning --> RigAdded : gc rig add ~/project [rigs < 4] / rigs++
+    CityRunning --> Configuring : edit city.toml
+    CityRunning --> Diagnosing : gc doctor
+    CityRunning --> Stopped : gc stop
+    RigAdded --> Working : gc sling rig/provider --on formula
+    RigAdded --> Configuring : add formulas
+    RigAdded --> Diagnosing : gc doctor
+    RigAdded --> Stopped : gc stop
+    Working --> Monitoring : open dashboard
+    Working --> Configuring : tune formula
+    Working --> Diagnosing : gc doctor
+    Working --> Stopped : gc stop
+    Monitoring --> Monitoring : gc bd show --watch
+    Monitoring --> Working : gc sling next task
+    Configuring --> Working : order fires [rigs >= 1]
+    Configuring --> CityRunning : back to city
+    Diagnosing --> CityRunning : issue resolved
+    Diagnosing --> Configuring : fix config / restart
+    Stopped --> CityRunning : gc start
+    Stopped --> [*] : remove city
+
+    %% @ltl work_needs_a_rig: [] (Working -> rigs >= 1)
+    %% @ltl monitor_needs_a_rig: [] (Monitoring -> rigs >= 1)
+    %% @ltl never_working_and_stopped: [] !(Working && Stopped)

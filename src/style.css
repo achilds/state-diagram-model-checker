@@ -128,6 +128,9 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-
 }
 .btn:hover { background: var(--surface-2); }
 .btn.small { padding: 2px 9px; font-size: 12.5px; }
+.btn.icon-label { display: inline-flex; align-items: center; gap: 5px; }
+.btn.icon-label svg { flex: none; }
+#share-source { margin-right: 6px; }
 .btn.primary {
   background: var(--verify);
   border-color: #ffffff;

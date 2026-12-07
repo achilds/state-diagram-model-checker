@@ -1,0 +1,36 @@
+stateDiagram-v2
+    %% Agent Orchestrator (OrchestratorInc/agent-orchestrator) - human workflow, read from the source.
+    %% Repo: https://github.com/OrchestratorInc/agent-orchestrator
+    %% Source: ao CLI (setup, task start, spawn, send, session cleanup|delete|kill,
+    %%         pr merge, project set-config), daemon orchestrator loop, SQLite + CDC store.
+    %% @var approved: bool
+    %% @var fixes: 0..3
+    [*] --> Setup : launch app / ao setup
+    Setup --> TaskSent : ao task start "brief"
+    Setup --> Working : ao spawn --name ...
+    TaskSent --> Working : orchestrator plans and delegates
+    TaskSent --> NeedsInput : orchestrator asks clarification
+    Working --> NeedsInput : agent asks / needs approval
+    Working --> CIFixing : CI fails [fixes < 3] / fixes++
+    Working --> Reviewing : PR opened
+    Working --> Observing : watch the board
+    Working --> Managing : ao session cleanup
+    NeedsInput --> Working : ao send --message
+    CIFixing --> Reviewing : fix pushed / CI passes
+    CIFixing --> Working : fix needs more work
+    Reviewing --> Working : changes requested
+    Reviewing --> CIFixing : CI fails [fixes < 3] / fixes++
+    Reviewing --> ReadyMerge : PR approved / approved = true
+    ReadyMerge --> Merged : ao pr merge <id>
+    Merged --> Managing : clean up sessions
+    Merged --> Working : start next task
+    Observing --> Working : pick up task
+    Observing --> NeedsInput : agent needs attention
+    Observing --> Managing : ao session delete
+    Managing --> Setup : ao project set-config
+    Managing --> Working : ao spawn new task
+    Managing --> [*] : close app
+
+    %% @ltl merge_needs_approval: [] (ReadyMerge -> approved)
+    %% @ltl merged_needs_approval: [] (Merged -> approved)
+    %% @ltl working_is_not_merged: [] !(Working && Merged)

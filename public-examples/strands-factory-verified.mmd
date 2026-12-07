@@ -1,0 +1,37 @@
+stateDiagram-v2
+    %% Strands Factory (strands-agents/devtools/strands-factory) - human workflow, read from the source.
+    %% Repo: https://github.com/strands-agents/devtools
+    %% Source: strands-factory provision|deploy|people|cli, build.py, profile.json materialize,
+    %%         cognito admin-create-user, chat|acp|mcp entrypoints, GitHub/Slack ingress.
+    %% @var deployed: bool
+    [*] --> Cloned : git clone + uv sync
+    Cloned --> Workspace : materialize --profile
+    Workspace --> Provisioned : strands-factory provision
+    Provisioned --> Deployed : strands-factory deploy / deployed = true
+    Deployed --> Onboarded : people add + cli build
+    Onboarded --> Authenticated : login (OAuth + TOTP)
+    Authenticated --> Chatting : chat
+    Authenticated --> AcpEditor : acp
+    Authenticated --> McpClient : mcp
+    Authenticated --> GithubWork : @mention on PR
+    Authenticated --> SlackWork : DM the bot
+    Authenticated --> ActionsWork : workflow dispatch
+    Authenticated --> Managing : edit profile / secrets
+    Chatting --> Dispatch : send prompt
+    AcpEditor --> Dispatch : ACP invoke
+    McpClient --> Dispatch : tool call
+    GithubWork --> Dispatch : mention poller
+    SlackWork --> Dispatch : Slack ingress
+    ActionsWork --> Dispatch : Actions ingress
+    Dispatch --> Observing : results stream back
+    Observing --> Chatting : ask follow-up
+    Observing --> GithubWork : check result on GitHub
+    Observing --> Managing : portal Schedules
+    Managing --> Chatting : resume work
+    Managing --> Dispatch : scheduled job fires
+    Deployed --> Managing : add more people
+    Onboarded --> Managing : adjust access
+
+    %% @ltl work_needs_deploy: [] (Dispatch -> deployed)
+    %% @ltl observe_needs_deploy: [] (Observing -> deployed)
+    %% @ltl no_idle_surface: [] (Dispatch -> deployed)

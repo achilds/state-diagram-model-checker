@@ -1,0 +1,36 @@
+stateDiagram-v2
+    %% Attractor (strongdm/attractor) - human workflow, read from the source.
+    %% Repo: https://github.com/strongdm/attractor
+    %% Source: attractor CLI (validate|run|cancel), .dot pipeline + model_stylesheet,
+    %%         wait.human node / interviewer (CLI|Web|Slack), SSE event stream,
+    %%         checkpoint.json + status.json artifacts.
+    %% @var validated: bool
+    %% @var runs: 0..3
+    [*] --> Bootstrapped : build attractor binary
+    Bootstrapped --> Authoring : write .dot pipeline
+    Authoring --> Validating : attractor validate pipeline.dot
+    Validating --> Authoring : fix errors / warnings
+    Validating --> Running : validation passes [runs < 3] / validated = true, runs++
+    Authoring --> Running : attractor run [validated && runs < 3] / runs++
+    Running --> Monitoring : watch SSE event stream
+    Running --> HumanGate : pipeline hits wait.human node
+    Running --> Completed : pipeline reaches exit node
+    Running --> Managing : attractor cancel / timeout
+    HumanGate --> Running : answer submitted
+    HumanGate --> Monitoring : check context first
+    HumanGate --> Completed : final gate answered
+    HumanGate --> Managing : skip / timeout gate
+    Monitoring --> Monitoring : live SSE stream
+    Monitoring --> Running : pipeline still running
+    Monitoring --> HumanGate : question pending
+    Completed --> Authoring : edit pipeline for next run
+    Completed --> Managing : review artifacts
+    Completed --> [*] : done
+    Managing --> Running : resume from checkpoint [runs >= 1]
+    Managing --> Authoring : edit and re-run
+    Managing --> [*] : abandon run
+    Authoring --> Managing : inspect run artifacts
+
+    %% @ltl run_needs_validation: [] (Running -> validated)
+    %% @ltl completed_needs_a_run: [] (Completed -> runs >= 1)
+    %% @ltl never_run_and_manage: [] !(Running && Completed)

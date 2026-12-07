@@ -1,0 +1,34 @@
+stateDiagram-v2
+    %% Mastra (mastra-ai/mastra) - human workflow, read from the source.
+    %% Repo: https://github.com/mastra-ai/mastra
+    %% Source: packages/cli (mastra dev|build|start|deploy|lint|migrate|server|auth),
+    %%         .env provider config, Studio at :4111, deploy status/logs/diagnosis.
+    %% @var built_flag: bool
+    %% @var deploys: 0..3
+    [*] --> ProjectCreated : npm create mastra@latest
+    ProjectCreated --> Authenticated : mastra auth login
+    ProjectCreated --> Developing : mastra dev (skip auth)
+    Authenticated --> Developing : mastra dev --dir src/
+    Developing --> Developing : hot reload on save
+    Developing --> StudioOpen : open http://localhost:4111
+    Developing --> Configuring : edit agents / add tools
+    Developing --> Built : mastra build / built_flag = true
+    StudioOpen --> Developing : edit source files
+    StudioOpen --> Configuring : switch models
+    Configuring --> Developing : return to dev
+    Built --> Running : mastra start
+    Running --> Deploying : mastra deploy [deploys < 3] / deploys++
+    Built --> Deploying : mastra deploy [deploys < 3] / deploys++
+    Running --> Paused : mastra server pause
+    Deploying --> Monitoring : watch deploy status
+    Deploying --> Running : deploy succeeded
+    Monitoring --> Monitoring : mastra studio deploy logs --follow
+    Monitoring --> Developing : iterate locally
+    Monitoring --> Configuring : deploy diagnosis
+    Monitoring --> Deploying : re-deploy [deploys < 3] / deploys++
+    Paused --> Running : mastra server restart
+    Paused --> [*] : remove project
+
+    %% @ltl run_needs_build: [] (Running -> built_flag)
+    %% @ltl deploy_needs_build: [] (Deploying -> built_flag)
+    %% @ltl monitor_after_deploy: [] (Monitoring -> deploys >= 1)

@@ -1,0 +1,39 @@
+stateDiagram-v2
+    %% Open-SWE / Robin (langchain-ai/open-swe) - human workflow, read from the source.
+    %% Repo: https://github.com/langchain-ai/open-swe
+    %% Source: src (dashboard POST /commands, Slack/GitHub/Linear webhooks -> MDA),
+    %%         mda/ agent loop, agent/ tools (clone, edit, test, gh), reviewer agent.
+    %% @var signed_in: bool
+    %% @var fixes: 0..3
+    [*] --> Deployed : admin deploys
+    Deployed --> Configuring : configure env + apps
+    Configuring --> Deployed : restart deployment
+    Deployed --> SignedIn : sign in with GitHub / signed_in = true
+    SignedIn --> Connecting : set up surfaces
+    Connecting --> SignedIn : surfaces linked
+    SignedIn --> StartTask : start work
+    SignedIn --> Reviewing : trigger review
+    SignedIn --> Managing : admin pages
+    SignedIn --> Dispatching : every trigger routes
+    StartTask --> AgentRun : dispatch to agent
+    Dispatching --> AgentRun : agent run
+    Dispatching --> Reviewing : reviewer / scout
+
+    state AgentRun {
+        [*] --> Investigate
+        Investigate --> Implement : understood approach
+        Implement --> Validate : changes ready
+        Validate --> Implement : tests fail [fixes < 3] / fixes++
+        Validate --> Deliver : tests pass
+        Deliver --> [*]
+    }
+
+    AgentRun --> SignedIn : work delivered (PR + reply)
+    AgentRun --> Observing : runs visible on dashboard
+    Reviewing --> SignedIn : findings posted
+    Managing --> SignedIn : back to dashboard
+    Observing --> StartTask : follow-up / feedback
+
+    %% @ltl work_needs_signin: [] (StartTask -> signed_in)
+    %% @ltl agentrun_needs_signin: [] (AgentRun -> signed_in)
+    %% @ltl review_needs_signin: [] (Reviewing -> signed_in)
