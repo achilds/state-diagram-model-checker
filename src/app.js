@@ -488,7 +488,7 @@ function checkList() {
   list.push(pending('reach', 'reach', 'Every state is reachable'));
   list.push(pending('deadlock', 'deadlock', 'No deadlocks'));
   if (m.states.length) {
-    if (m.vars.some((v) => v.type !== 'bool' && m.transitions.some((t) => t.actions.some((a) => a.v === v)))) {
+    if (m.rangedVars?.length) {
       list.push(pending('range', 'range', 'Variables stay in range'));
     }
   }

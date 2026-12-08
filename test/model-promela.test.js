@@ -186,13 +186,13 @@ describe('model.js: Promela generation and Spin -a validation', () => {
       '  @M 0 0 0 0',
       '<<<<<START OF CYCLE>>>>>',
       '  @M 1 1 1 3',
-      `spin: model.pml:${m.watchdogLine}, Error: assertion violated`,
-      'spin: text of failed assertion: assert((r0==2))',
+      `spin: model.pml:${bToCMove.line}, Error: assertion violated`,
+      'spin: text of failed assertion: assert((v_count>=0)&&(v_count<=5))',
     ].join('\n');
     const trail = parseTrail(trailOut, m);
     assert.equal(trail.cycleAt, 1);
-    assert.equal(trail.assertLine, m.watchdogLine);
-    assert.equal(trail.assertText, 'assert((r0==2))');
+    assert.equal(trail.assertLine, bToCMove.line);
+    assert.equal(trail.assertText, 'assert((v_count>=0)&&(v_count<=5))');
 
     const walked = walkTrace(m, trail.steps);
     assert.deepEqual(leafStates(walked[1].active).map((s) => s.id), ['B']);

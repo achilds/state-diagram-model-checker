@@ -140,7 +140,7 @@
       <text x="711" y="85" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent)">model.js → model.pml</text>
       <text x="711" y="103" text-anchor="middle" font-size="10.5" fill="var(--text)">active proctype per region</text>
       <text x="711" y="118" text-anchor="middle" font-size="10.5" fill="var(--text)">atomic d_step transitions</text>
-      <text x="711" y="133" text-anchor="middle" font-size="10.5" fill="var(--text)">watchdog() deadlock check</text>
+      <text x="711" y="133" text-anchor="middle" font-size="10.5" fill="var(--text)">native end-state deadlock check</text>
       <text x="711" y="148" text-anchor="middle" font-size="10.5" fill="var(--text)">ltl claims &amp; @var asserts</text>
 
       <!-- Stage 1 arrows -->
@@ -176,7 +176,7 @@
       <!-- pan.wasm -->
       <rect x="460" y="246" width="176" height="74" rx="6" fill="var(--surface)" stroke="var(--border)" />
       <text x="548" y="266" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">pan.wasm (via wasi.js)</text>
-      <text x="548" y="283" text-anchor="middle" font-size="11" class="mono" fill="var(--accent)">-E -A · -e · -a -N p&lt;k&gt;</text>
+      <text x="548" y="283" text-anchor="middle" font-size="11" class="mono" fill="var(--accent)">-E -A · -A -e · -E -e · -a</text>
       <text x="548" y="300" text-anchor="middle" font-size="10.5" fill="var(--muted)">reachability, deadlocks,</text>
       <text x="548" y="313" text-anchor="middle" font-size="10.5" fill="var(--muted)">ranges &amp; LTL; writes .trail</text>
 
@@ -208,8 +208,35 @@
   </figure>
 
   <ul>
-    <li><strong>Diagram code → Promela:</strong> <code>src/source.js</code> detects the diagram language. PlantUML is rewritten line-for-line into Mermaid (<code>src/plantumlparse.js</code>) and parsed alongside native Mermaid (<code>src/mermaidparse.js</code>) or D2 (<code>src/d2parse.js</code>) into a unified graph of states, transitions, composite regions, and fork/join pairs. <code>src/directives.js</code> and <code>src/expr.js</code> extract <code>@initial</code>, <code>@final</code>, <code>@var</code>, <code>@ltl</code>, and <code>@concurrent</code> comments plus UML <code>event [guard] / action</code> labels. <code>src/model.js</code> then emits Promela (<code>model.pml</code>) with one <code>active proctype</code> per region, atomic <code>d_step</code> transitions, variable range assertions, a <code>watchdog()</code> process for deadlock detection, and LTL <code>never</code> claims.</li>
+    <li><strong>Diagram code → Promela:</strong> <code>src/source.js</code> detects the diagram language. PlantUML is rewritten line-for-line into Mermaid (<code>src/plantumlparse.js</code>) and parsed alongside native Mermaid (<code>src/mermaidparse.js</code>) or D2 (<code>src/d2parse.js</code>) into a unified graph of states, transitions, composite regions, and fork/join pairs. <code>src/directives.js</code> and <code>src/expr.js</code> extract <code>@initial</code>, <code>@final</code>, <code>@var</code>, <code>@ltl</code>, and <code>@concurrent</code> comments plus UML <code>event [guard] / action</code> labels. <code>src/model.js</code> then emits Promela (<code>model.pml</code>) with one <code>active proctype</code> per region, atomic <code>d_step</code> transitions, variable range/overflow assertions, final-state termination for Spin's native invalid-end-state deadlock check, and LTL <code>never</code> claims.</li>
     <li><strong>Running Spin in the browser:</strong> A Web Worker (<code>src/worker.js</code>) orchestrates <code>src/engine.js</code> over a lightweight WASI Preview1 host and virtual filesystem (<code>src/wasi.js</code>). First, <code>vendor/spin.wasm</code> (<code>spin -a model.pml</code>) translates the Promela model into C verifier files (<code>pan.c</code>). Next, YoWASP Clang/LLD (<code>vendor/clang</code>) compiles <code>pan.c</code> into <code>pan.wasm</code> (cached between runs). Finally, <code>pan.wasm</code> runs exhaustive state-space searches for reachability, deadlocks, variable ranges, and LTL acceptance cycles; any failing <code>.trail</code> file is replayed via <code>spin -t model.pml</code> so <code>src/app.js</code> can list the steps and highlight them on the rendered SVG.</li>
+  </ul>
+
+  <h2 id="limitations">Limitations</h2>
+  <h3>Verification &amp; semantics</h3>
+  <ul>
+    <li><strong>Events are labels, not queued triggers:</strong> Transition event names are not queued, delivered, or broadcast across regions; any enabled transition may fire nondeterministically. There is no inner-first UML priority between nested states and enclosing composites, and state <code>entry</code>/<code>exit</code>/<code>do</code> actions and timers are not modeled.</li>
+    <li><strong>Choice nodes are explicit states:</strong> <code>&lt;&lt;choice&gt;&gt;</code> pseudostates are modeled as states the machine passes through rather than atomic run-to-completion steps, so orthogonal regions can interleave while another region is at a choice node, and state invariants observe it as an active state.</li>
+    <li><strong>Global deadlock only:</strong> The deadlock check detects <em>global</em> deadlocks (no transition is enabled anywhere and the machine is not in a final state). A stuck concurrent region whose sibling region can loop forever is not flagged as a global deadlock, though unreachable states or LTL liveness checks will still expose it.</li>
+    <li><strong>No fairness and no diagram-step <code>X</code>:</strong> Liveness is checked without weak or strong fairness, so any enabled loop ("it may retry forever") is a valid counterexample unless bounded by a guard. Avoid <code>X</code> (next) in LTL: it counts internal Spin steps rather than diagram transitions and is not preserved by Spin's partial-order reduction.</li>
+    <li><strong>Unchecked guards are over-approximated:</strong> Guards the checker cannot parse (free text like <code>[card valid]</code>) emit a warning and are treated as always enabled, which may introduce spurious paths or mask deadlocks.</li>
+    <li><strong>Finite state space, 32-bit integers, and browser limits:</strong> Variables require declared finite ranges within signed 32-bit integers (actions are checked for range and 32-bit overflow). Verification runs inside browser WebAssembly memory with a search depth limit (<code>-m10000</code>, scaled up for larger models) and up to 50 counterexample trails per deadlock/range pass; if a depth or memory limit is hit, checks report an incomplete warning (<code>Not proven</code>) rather than passing.</li>
+    <li><strong>Depth-first counterexamples:</strong> Spin's breadth-first mode does not build at the vendored commit, so counterexamples come from depth-first search and are not guaranteed to be the shortest.</li>
+  </ul>
+
+  <h3>Diagram language coverage</h3>
+  <ul>
+    <li><strong>D2:</strong> Covers what state diagrams use (containers, chains, <code>&lt;-</code>, <code>&lt;-&gt;</code>, labels, classes, styles, and <code># @concurrent</code>). Globs, imports, and <code>layers</code>/<code>scenarios</code>/<code>steps</code> boards are ignored for checking, though D2 still renders them.</li>
+    <li><strong>Mermaid:</strong> Covers transitions, descriptions, composite states, concurrent regions (<code>--</code>), choice and fork/join nodes, and notes. Other Mermaid diagram types are not checked.</li>
+    <li><strong>PlantUML:</strong> Has the same coverage as Mermaid, plus: history states (<code>[H]</code>, <code>[H*]</code>) are treated as entering the composite at its <code>[*]</code> (with a warning); notes, <code>skinparam</code>, titles, and legends are ignored; <code>!include</code> is not followed; and other PlantUML diagram types are not checked.</li>
+    <li><strong>Structural constraints:</strong> Transitions that cross directly into or out of a concurrent region (rather than to or from the whole composite) are rejected with an error. Unpaired <code>&lt;&lt;fork&gt;&gt;</code> nodes are read as choices (with a warning). Parallel connections between the same two states with the same label are treated as a single transition.</li>
+  </ul>
+
+  <h2 id="license">License</h2>
+  <ul>
+    <li><strong>State Diagram Verifier:</strong> Copyright &copy; 2026 Adam Childs. Licensed under the <strong>MIT License</strong> (<a href="LICENSE"><code>LICENSE</code></a>).</li>
+    <li><strong>Spin</strong> (<code>vendor/spin.wasm</code>, <code>vendor/spin-src</code>): Copyright &copy; 2016&ndash;2020, Gerard J. Holzmann. Licensed under the <strong>BSD 3-Clause License</strong> — see <a href="docs/licenses.html">Licenses and Notices</a> and <a href="vendor/spin-src/LICENSE"><code>vendor/spin-src/LICENSE</code></a>. This project is not affiliated with or endorsed by Spin or Gerard J. Holzmann.</li>
+    <li><strong>Other bundled third-party components:</strong> Mermaid (MIT), D2 (MPL-2.0), YoWASP Clang/LLD (Apache-2.0 with LLVM Exceptions), and <code>@yowasp/runtime</code> (ISC) — see <a href="NOTICE"><code>NOTICE</code></a> for full license details.</li>
   </ul>
 </article>
 </div>

@@ -40,6 +40,7 @@ export function plantumlToMermaid(text) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   const labels = new Map();
+  const bidiLines = new Set();
   const warnings = [];
   const warned = new Set();
   const warn = (key, message, line) => {
@@ -185,7 +186,8 @@ export function plantumlToMermaid(text) {
       }
       if (/\[H\*?\]/.test(s)) warn('history', 'History states ([H], [H*]) are not modelled; entering a composite always starts at its [*].', line);
       let src = ref(m[1], line), dst = ref(m[5], line);
-      if (m[2] && !m[4]) [src, dst] = [dst, src];
+      if (m[2] && m[4] && src !== '[*]' && dst !== '[*]') bidiLines.add(line);
+      else if (m[2] && !m[4]) [src, dst] = [dst, src];
       const label = m[7] ? m[7].trim() : '';
       out.push(`${src} --> ${dst}${label ? ' : ' + label : ''}`);
       continue;
@@ -219,12 +221,12 @@ export function plantumlToMermaid(text) {
   }
 
   if (!started) warnings.unshift({ line: 1, message: 'Expected "@startuml" before the diagram.' });
-  return { mermaid: out.join('\n'), labels, warnings };
+  return { mermaid: out.join('\n'), labels, warnings, bidiLines };
 }
 
 export function parsePlantUml(text) {
-  const { mermaid, labels, warnings } = plantumlToMermaid(text);
-  const g = parseMermaid(mermaid);
+  const { mermaid, labels, warnings, bidiLines } = plantumlToMermaid(text);
+  const g = parseMermaid(mermaid, { bidiLines });
   for (const [key, label] of labels) {
     const n = g.nodes.get(key);
     if (n && n.label === null) n.label = label;

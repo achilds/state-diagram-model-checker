@@ -54,8 +54,8 @@ nondeterministically.
 | Check | How Spin does it |
 | --- | --- |
 | Every state is reachable | full state-space search, then pan's "unreached" report; also lists transitions whose guard is never true |
-| No deadlocks | a watchdog asserts that once nothing can move, the machine is in a final state |
-| Variables stay in range | every action asserts the `@var` range of what it assigns (shown only when there are actions) |
+| No deadlocks | Spin's native invalid-end-state check (`pan -A -e`) flags any non-final configuration where no transition can fire |
+| Variables stay in range | every action asserts the `@var` range (and 32-bit overflow safety) of what it assigns (`pan -E -e`, shown only when there are actions) |
 | LTL properties | each formula becomes a never claim; pan searches for acceptance cycles (`pan -a`) |
 
 Failing checks come with Spin's counterexample trail, shown as a step list and
@@ -214,28 +214,25 @@ macros), and `build/termios.h` stubs out terminal handling.
 
 ## Limitations
 
-- The D2 reader covers what state diagrams use (containers, chains, `<-`,
-  `<->`, labels, classes, styles). Globs, imports and `layers`/`scenarios`
-  are ignored for checking, though D2 still renders them.
-- The Mermaid reader covers transitions, descriptions, composite states,
-  concurrent regions, choice and fork/join nodes, and notes. Other Mermaid
-  diagram types are not checked.
-- Transitions that cross into or out of a concurrent region (rather than
-  to or from the whole composite) are rejected with an error.
-- Variables need a declared range, so the state space stays finite. Without
-  fairness, "it may loop here forever" still counts as a liveness violation;
-  guards are the way to rule such loops out.
-- The PlantUML reader has the same coverage, plus: history states (`[H]`,
-  `[H*]`) are treated as entering the composite at its `[*]` (with a
-  warning), notes, `skinparam`, titles and legends are ignored, `!include` is
-  not followed, and other PlantUML diagram types are not checked.
-- Parallel connections between the same two states with the same label are one transition.
-- Spin's breadth-first mode does not build at the vendored commit, so
-  counterexamples come from depth-first search and are not always the shortest.
+### Verification & semantics
+
+- **Events are labels, not queued triggers:** Transition event names are not queued, delivered, or broadcast across regions; any enabled transition may fire nondeterministically. There is no inner-first UML priority between nested states and enclosing composites, and state `entry`/`exit`/`do` actions and timers are not modeled.
+- **Choice nodes are explicit states:** `<<choice>>` pseudostates are modeled as states the machine passes through rather than atomic run-to-completion steps, so orthogonal regions can interleave while another region is at a choice node, and state invariants observe it as an active state.
+- **Global deadlock only:** The deadlock check detects *global* deadlocks (no transition is enabled anywhere and the machine is not in a final state). A stuck concurrent region whose sibling region can loop forever is not flagged as a global deadlock, though unreachable states or LTL liveness checks will still expose it.
+- **No fairness and no diagram-step `X`:** Liveness is checked without weak or strong fairness, so any enabled loop ("it may retry forever") is a valid counterexample unless bounded by a guard. Avoid `X` (next) in LTL: it counts internal Spin steps rather than diagram transitions and is not preserved by Spin's partial-order reduction.
+- **Unchecked guards are over-approximated:** Guards the checker cannot parse (free text like `[card valid]`) emit a warning and are treated as always enabled, which may introduce spurious paths or mask deadlocks.
+- **Finite state space, 32-bit integers, and browser limits:** Variables require declared finite ranges within signed 32-bit integers (actions are checked for range and 32-bit overflow). Verification runs inside browser WebAssembly memory with a search depth limit (`-m10000`, scaled up for larger models) and up to 50 counterexample trails per deadlock/range pass; if a depth or memory limit is hit, checks report an incomplete warning (`Not proven`) rather than passing.
+- **Depth-first counterexamples:** Spin's breadth-first mode does not build at the vendored commit, so counterexamples come from depth-first search and are not guaranteed to be the shortest.
+
+### Diagram language coverage
+
+- **D2:** Covers what state diagrams use (containers, chains, `<-`, `<->`, labels, classes, styles, and `# @concurrent`). Globs, imports, and `layers`/`scenarios`/`steps` boards are ignored for checking, though D2 still renders them.
+- **Mermaid:** Covers transitions, descriptions, composite states, concurrent regions (`--`), choice and fork/join nodes, and notes. Other Mermaid diagram types are not checked.
+- **PlantUML:** Has the same coverage as Mermaid, plus: history states (`[H]`, `[H*]`) are treated as entering the composite at its `[*]` (with a warning); notes, `skinparam`, titles, and legends are ignored; `!include` is not followed; and other PlantUML diagram types are not checked.
+- **Structural constraints:** Transitions that cross directly into or out of a concurrent region (rather than to or from the whole composite) are rejected with an error. Unpaired `<<fork>>` nodes are read as choices (with a warning). Parallel connections between the same two states with the same label are treated as a single transition.
 
 ## Licenses
 
-- **Spin** (`vendor/spin.wasm`, `vendor/spin-src`): Copyright (C) 2016–2020,
-  Gerard J. Holzmann. Licensed under the **BSD 3-Clause License** — see
-  [vendor/spin-src/LICENSE](vendor/spin-src/LICENSE) and
-  [docs/licenses.html](docs/licenses.html).
+- **State Diagram Verifier:** Copyright (c) 2026 Adam Childs. Licensed under the **MIT License** — see [LICENSE](LICENSE).
+- **Spin** (`vendor/spin.wasm`, `vendor/spin-src`): Copyright (C) 2016–2020, Gerard J. Holzmann. Licensed under the **BSD 3-Clause License** — see [vendor/spin-src/LICENSE](vendor/spin-src/LICENSE) and [docs/licenses.html](docs/licenses.html). This project is not affiliated with or endorsed by Spin or Gerard J. Holzmann.
+- **Other bundled third-party components:** Mermaid (MIT), D2 (MPL-2.0), YoWASP Clang/LLD (Apache-2.0 with LLVM Exceptions), and `@yowasp/runtime` (ISC) — see [NOTICE](NOTICE) for full notices.

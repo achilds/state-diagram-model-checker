@@ -22,26 +22,29 @@ const SKIP = /^(direction\s|hide\s|scale\s|classDef\s|class\s|style\s|accTitle\b
 const cleanId = (s) => s.replace(/:::.*$/, '').trim();
 const cleanLabel = (s) => s.replace(/<br\s*\/?>/gi, '\n').replace(/\\n/g, '\n').trim();
 
-function replaceGuard(label, newGuard) {
+function stripElseGuard(label) {
   const p = splitLabel(label);
-  return [p.event, newGuard && `[${newGuard}]`, p.action && `/ ${p.action}`].filter(Boolean).join(' ');
+  if (!p.guard || !/^else$/i.test(p.guard)) return { label, isElse: false };
+  const stripped = [p.event, p.action && `/ ${p.action}`].filter(Boolean).join(' ');
+  return { label: stripped, isElse: true };
 }
 
-function resolveScopeElse(label, siblings) {
-  const p = splitLabel(label);
-  if (!p.guard || !/^else$/i.test(p.guard)) return label;
+function collectElseGroup(siblings) {
   const others = siblings.filter((sib) => !/^else$/i.test(splitLabel(sib.label).guard || ''));
-  if (!others.length) return replaceGuard(label, null);
-  const guards = [];
-  for (const sib of others) {
-    const g = splitLabel(sib.label).guard;
-    if (!g) return replaceGuard(label, 'false');
-    guards.push(`(${g})`);
-  }
-  return replaceGuard(label, `!(${guards.join(' || ')})`);
+  return others.map((sib) => splitLabel(sib.label).guard || null);
 }
 
-export function parseMermaid(text) {
+function combineEntryActions(outerLabel, entryLabels) {
+  if (!entryLabels.length) return outerLabel || '';
+  const outer = splitLabel(outerLabel);
+  const innerActions = entryLabels.map((l) => splitLabel(l).action).filter(Boolean);
+  if (!innerActions.length) return outerLabel || '';
+  const actions = [...(outer.action ? [outer.action] : []), ...innerActions];
+  return [outer.event, outer.guard && `[${outer.guard}]`, `/ ${actions.join(', ')}`].filter(Boolean).join(' ');
+}
+
+export function parseMermaid(text, opts = {}) {
+  const bidiLines = opts.bidiLines || null;
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const nodes = new Map();
   const directives = newDirectives();
@@ -164,9 +167,12 @@ export function parseMermaid(text) {
       if (src !== STAR) declare(src, line, scope, false);
       if (dst !== STAR) declare(dst, line, scope, false);
       if (src === STAR && dst === STAR) continue;
-      if (src === STAR) cur(scope).entries.push({ id: dst, idx });
+      if (src === STAR) cur(scope).entries.push({ id: dst, idx, label, line });
       else if (dst === STAR) cur(scope).exits.push({ id: src, idx, label, line });
-      else raw.push({ src, dst, label, line, idx });
+      else {
+        raw.push({ src, dst, label, line, idx, scope });
+        if (bidiLines?.has(line)) raw.push({ src: dst, dst: src, label, line, idx, scope });
+      }
       continue;
     }
     if ((m = /^([^\s:]+)\s*:\s*(.*)$/.exec(s))) {
@@ -182,52 +188,95 @@ export function parseMermaid(text) {
   }
 
   // ---- flatten composite states -------------------------------------------
+  const scopeExitsFor = (scope, id) => {
+    const regs = scope ? scope.regions : [root.regions[0]].filter(Boolean);
+    return regs.flatMap((r) => r.exits).filter((e) => {
+      if (e.id !== id) return false;
+      const p = splitLabel(e.label);
+      return Boolean(p.guard || p.action);
+    });
+  };
   for (const sc of [root, ...scopes.values()]) {
     sc.regions = sc.regions.filter((r) => r.children.length);
     for (const r of sc.regions) {
       for (const e of r.exits) {
-        e.label = resolveScopeElse(e.label || '', [
-          ...raw.filter((x) => x.src === e.id),
-          ...r.exits.filter((x) => x.id === e.id && x !== e),
-        ]);
+        const stripped = stripElseGuard(e.label || '');
+        if (stripped.isElse) {
+          const sibs = [
+            ...raw.filter((x) => x.src === e.id && (hasEvent(e.label) || !hasEvent(x.label))),
+            ...r.exits.filter((x) => x.id === e.id && x !== e && (splitLabel(x.label).guard || splitLabel(x.label).action)),
+          ];
+          e.label = stripped.label;
+          e.elseGroups = [collectElseGroup(sibs)];
+        } else {
+          e.elseGroups = [];
+        }
       }
     }
   }
   const isComposite = (id) => (scopes.get(id)?.regions.length || 0) > 0;
   const isConcurrent = (id) => (scopes.get(id)?.regions.length || 0) > 1;
   const body = (id) => scopes.get(id).regions[0];
-  const leaves = (id) => (isComposite(id) && !isConcurrent(id) ? body(id).children.flatMap(leaves) : [id]);
+  const leaves = (id, visiting = new Set()) => {
+    if (!isComposite(id) || isConcurrent(id) || visiting.has(id)) return [id];
+    const next = new Set(visiting).add(id);
+    return body(id).children.flatMap((c) => leaves(c, next));
+  };
 
   // where a transition into `id` actually lands
-  const entry = (id, line) => {
-    if (!isComposite(id) || isConcurrent(id)) return [{ id, stmts: [] }];
+  const entry = (id, line, visiting = new Set()) => {
+    if (!isComposite(id) || isConcurrent(id) || visiting.has(id)) return [{ id, stmts: [], labels: [] }];
+    const next = new Set(visiting).add(id);
     const sc = body(id);
     if (!sc.entries.length) {
       warn('entry:' + id, `Composite state "${id}" has no "[*] -->" inside; entering it goes to its first state.`, line);
-      return entry(sc.children[0], line);
+      return entry(sc.children[0], line, next);
     }
-    return sc.entries.flatMap((e) => entry(e.id, line).map((x) => ({ id: x.id, stmts: [e.idx, ...x.stmts] })));
+    return sc.entries.flatMap((e) => entry(e.id, line, next).map((x) => ({
+      id: x.id,
+      stmts: [e.idx, ...x.stmts],
+      labels: [...(e.label ? [{ label: e.label, line: e.line }] : []), ...(x.labels || [])],
+    })));
   };
   // which states a transition out of `id` can be taken from
-  const sources = (id, label) => {
-    if (!isComposite(id) || isConcurrent(id)) return [{ id, stmts: [], labels: [] }];
+  const sources = (id, label, visiting = new Set()) => {
+    if (!isComposite(id) || isConcurrent(id) || visiting.has(id)) return [{ id, stmts: [], labels: [], elseGroups: [] }];
+    const next = new Set(visiting).add(id);
     const sc = body(id);
-    if (hasEvent(label) || !sc.exits.length) return leaves(id).map((l) => ({ id: l, stmts: [], labels: [] }));
+    if (hasEvent(label) || !sc.exits.length) return leaves(id).map((l) => ({ id: l, stmts: [], labels: [], elseGroups: [] }));
     // the inner "X --> [*] : [guard] / action" is part of leaving
-    return sc.exits.flatMap((e) => sources(e.id, '').map((x) => ({ id: x.id, stmts: [e.idx, ...x.stmts], labels: [...(e.label ? [e.label] : []), ...(x.labels || [])] })));
+    return sc.exits.flatMap((e) => sources(e.id, e.label, next).map((x) => ({
+      id: x.id,
+      stmts: [e.idx, ...x.stmts],
+      labels: [...(x.labels || []), ...(e.label ? [e.label] : [])],
+      elseGroups: [...(x.elseGroups || []), ...(e.elseGroups || [])],
+    })));
   };
 
   const edges = [];
   for (const t of raw) {
-    const outerLabel = isComposite(t.src) && !isConcurrent(t.src)
-      ? resolveScopeElse(t.label || '', raw.filter((r) => r.src === t.src && r !== t && (hasEvent(t.label) || !hasEvent(r.label))))
-      : t.label;
+    let outerLabel = t.label || '';
+    let outerElseGroups = [];
+    if (isComposite(t.src) && !isConcurrent(t.src)) {
+      const stripped = stripElseGuard(outerLabel);
+      if (stripped.isElse) {
+        const sibs = [
+          ...raw.filter((r) => r.src === t.src && r !== t && (hasEvent(outerLabel) || !hasEvent(r.label))),
+          ...scopeExitsFor(t.scope, t.src).filter((e) => hasEvent(outerLabel) || !hasEvent(e.label)),
+        ];
+        outerLabel = stripped.label;
+        outerElseGroups = [collectElseGroup(sibs)];
+      }
+    }
     for (const s of sources(t.src, outerLabel)) {
       for (const d of entry(t.dst, t.line)) {
-        const label = combineLabels(outerLabel, s.labels || []);
+        let label = combineLabels(outerLabel, s.labels || []);
+        label = combineEntryActions(label, (d.labels || []).map((x) => x.label));
+        const elseGroups = [...outerElseGroups, ...(s.elseGroups || [])];
         edges.push({
           src: s.id, dst: d.id, origSrc: t.src, label: label || null, line: t.line, arrow: '->',
           stmts: [t.idx, ...s.stmts, ...d.stmts],
+          ...(elseGroups.length ? { elseGroups } : {}),
         });
       }
     }
@@ -244,11 +293,14 @@ export function parseMermaid(text) {
   const processExits = (exits, endKey, extraStates = null) => {
     const finals = [];
     const completionFinals = [];
+    const finalGuards = [];
+    const unconditional = new Set();
     for (const e of exits) {
       for (const s of sources(e.id, e.label)) {
         const combined = combineLabels(e.label || '', s.labels || []);
         const parts = splitLabel(combined);
-        if (parts.guard || parts.action) {
+        const elseGroups = [...(e.elseGroups || []), ...(s.elseGroups || [])];
+        if (parts.action) {
           if (!nodes.has(endKey)) {
             nodes.set(endKey, { key: endKey, id: STAR, segs: [STAR], svgKey: null, label: STAR, line: e.line || 1, children: 0, synthetic: true });
           }
@@ -257,38 +309,69 @@ export function parseMermaid(text) {
           edges.push({
             src: s.id, dst: endKey, origSrc: e.id, label: combined, line: e.line || 1, arrow: '->',
             stmts: [e.idx, ...s.stmts],
+            ...(elseGroups.length ? { elseGroups } : {}),
+          });
+        } else if (parts.guard || elseGroups.length) {
+          finals.push(s.id);
+          if (!parts.event) completionFinals.push(s.id);
+          finalGuards.push({
+            state: s.id, origSrc: e.id, guard: parts.guard || null, elseGroups,
+            line: e.line || 1, completion: !parts.event,
           });
         } else {
           finals.push(s.id);
+          unconditional.add(s.id);
           if (!parts.event) completionFinals.push(s.id);
         }
       }
     }
-    return { finals: uniq(finals), completionFinals: uniq(completionFinals) };
+    return { finals: uniq(finals), completionFinals: uniq(completionFinals), finalGuards, unconditional };
   };
 
   // concurrent composites: each region is a small state machine of its own
   const regions = new Map();
   const completionFinals = new Set();
+  const allFinalGuards = [];
+  const allUnconditionalFinals = new Set();
+  const collectInitLabels = (entries) => {
+    const map = new Map();
+    for (const x of entries) {
+      if (x.labels?.length) map.set(x.id, [...(map.get(x.id) || []), ...x.labels]);
+    }
+    return map;
+  };
   for (const id of scopes.keys()) {
     if (!isConcurrent(id)) continue;
     regions.set(id, scopes.get(id).regions.map((r, regIdx) => {
-      const initial = r.entries.flatMap((e) => entry(e.id, nodes.get(id)?.line || 1).map((x) => ({ id: x.id, stmts: [e.idx, ...x.stmts] })));
-      const regStates = r.children.flatMap(leaves);
+      const initial = r.entries.flatMap((e) => entry(e.id, nodes.get(id)?.line || 1).map((x) => ({
+        id: x.id,
+        stmts: [e.idx, ...x.stmts],
+        labels: [...(e.label ? [{ label: e.label, line: e.line }] : []), ...(x.labels || [])],
+      })));
+      const regStates = r.children.flatMap((c) => leaves(c));
       const ex = processExits(r.exits, `\u0000end\u0000${id}\u0000${regIdx}`, regStates);
       ex.completionFinals.forEach((k) => completionFinals.add(k));
+      allFinalGuards.push(...ex.finalGuards);
+      ex.unconditional.forEach((k) => allUnconditionalFinals.add(k));
       return {
         states: uniq(regStates),
         initial: uniq(initial.map((x) => x.id)),
         final: ex.finals,
         stmts: new Map(initial.map((x) => [x.id, x.stmts])),
+        initLabels: collectInitLabels(initial),
       };
     }));
   }
 
   const rootRegion = root.regions[0] || newRegion();
+  const rootEntries = rootRegion.entries.flatMap((e) => entry(e.id, 1).map((x) => ({
+    id: x.id,
+    labels: [...(e.label ? [{ label: e.label, line: e.line }] : []), ...(x.labels || [])],
+  })));
   const rootExits = processExits(rootRegion.exits, '\u0000end');
   rootExits.completionFinals.forEach((k) => completionFinals.add(k));
+  allFinalGuards.push(...rootExits.finalGuards);
+  rootExits.unconditional.forEach((k) => allUnconditionalFinals.add(k));
   return {
     lang: 'mermaid',
     nodes,
@@ -298,9 +381,12 @@ export function parseMermaid(text) {
     nonStateShapes: new Set(),
     keyOf: (id) => id, // Mermaid ids are case-sensitive
     implicit: {
-      initial: uniq(rootRegion.entries.flatMap((e) => entry(e.id, 1).map((x) => x.id))),
+      initial: uniq(rootEntries.map((x) => x.id)),
       final: rootExits.finals,
       completionFinal: [...completionFinals],
+      finalGuards: allFinalGuards,
+      unconditionalFinal: [...allUnconditionalFinals],
+      initLabels: collectInitLabels(rootEntries),
     },
     groups,
     regions,

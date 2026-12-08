@@ -69,20 +69,34 @@ export function combineLabels(outer, inner) {
 export const hasEvent = (text) => !!splitLabel(text).event;
 
 const EXPR_KEYWORDS = new Set(['true', 'false', 'and', 'or', 'not', 'else']);
+const LTL_RESERVED_LOWER = new Set([
+  'always', 'eventually', 'until', 'weakuntil', 'stronguntil', 'release', 'next', 'implies', 'equivalent',
+]);
+const LTL_RESERVED_EXACT = new Set(['U', 'W', 'V', 'X']);
+const INT32_MIN = -2147483648n;
+const INT32_MAX = 2147483647n;
+const C_INT_MIN = '(-2147483647 - 1)';
+const C_INT_MAX = '2147483647';
 
 /** Parse the spec of an @var directive. Throws with a readable message. */
 export function parseVarSpec(name, spec) {
   if (!/^[A-Za-z_]\w*$/.test(name || '')) throw new Error('@var needs a name: "@var coins: 0..3".');
-  if (EXPR_KEYWORDS.has(name.toLowerCase())) throw new Error(`@var "${name}" is a reserved keyword; choose another name.`);
+  if (EXPR_KEYWORDS.has(name.toLowerCase()) || LTL_RESERVED_LOWER.has(name.toLowerCase()) || LTL_RESERVED_EXACT.has(name)) {
+    throw new Error(`@var "${name}" is a reserved keyword; choose another name.`);
+  }
   let m;
   const s = spec.trim();
   if ((m = /^bool(?:ean)?\s*(?:=\s*(true|false|0|1))?$/i.exec(s))) {
     return { name, type: 'bool', init: m[1] && /true|1/i.test(m[1]) ? 1 : 0, lo: 0, hi: 1 };
   }
   if ((m = /^(-?\d+)\s*\.\.\s*(-?\d+)\s*(?:=\s*(-?\d+))?$/.exec(s))) {
-    const lo = Number(m[1]), hi = Number(m[2]);
+    const loBig = BigInt(m[1]), hiBig = BigInt(m[2]);
+    if (loBig < INT32_MIN || hiBig > INT32_MAX) {
+      throw new Error(`@var ${name}: range ${m[1]}..${m[2]} exceeds 32-bit signed integer bounds.`);
+    }
+    const lo = Number(loBig), hi = Number(hiBig);
     if (lo > hi) throw new Error(`@var ${name}: the range ${lo}..${hi} is empty.`);
-    const init = m[3] !== undefined ? Number(m[3]) : lo;
+    const init = m[3] !== undefined ? Number(BigInt(m[3])) : lo;
     if (init < lo || init > hi) throw new Error(`@var ${name}: the start value ${init} is outside ${lo}..${hi}.`);
     return { name, type: 'int', init, lo, hi };
   }
@@ -112,7 +126,7 @@ function tokenize(text) {
   let m;
   while (TOKEN.lastIndex < text.length && (m = TOKEN.exec(text))) {
     if (m[1]) out.push({ op: m[1] });
-    else if (m[2]) out.push({ num: Number(m[2]) });
+    else if (m[2]) out.push({ num: Number(m[2]), big: BigInt(m[2]), raw: m[2] });
     else if (m[3] !== undefined) out.push({ name: m[3], quoted: true });
     else if (m[4]) {
       const w = m[4];
@@ -131,39 +145,116 @@ const BINARY = {
   '+': 5, '-': 5, '*': 6, '/': 6, '%': 6,
 };
 
+const inInt32 = (lo, hi) => lo >= INT32_MIN && hi <= INT32_MAX;
+
+function combineArith(op, L, R) {
+  const checks = [...L.checks, ...R.checks];
+  const isConst = L.lo === L.hi && R.lo === R.hi;
+  const code = `${L.code} ${op === '=' ? '==' : op} ${R.code}`;
+  if (op === '+' || op === '-') {
+    const lo = op === '+' ? L.lo + R.lo : L.lo - R.hi;
+    const hi = op === '+' ? L.hi + R.hi : L.hi - R.lo;
+    if (!inInt32(lo, hi)) {
+      if (isConst) {
+        checks.push('0');
+      } else if (op === '+') {
+        checks.push(`(((${R.code}) <= 0 || (${L.code}) <= ${C_INT_MAX} - (${R.code})) && ((${R.code}) >= 0 || (${L.code}) >= ${C_INT_MIN} - (${R.code})))`);
+      } else {
+        checks.push(`(((${R.code}) >= 0 || (${L.code}) <= ${C_INT_MAX} + (${R.code})) && ((${R.code}) <= 0 || (${L.code}) >= ${C_INT_MIN} + (${R.code})))`);
+      }
+    }
+    return { code, lo, hi, checks };
+  }
+  if (op === '*') {
+    const ps = [L.lo * R.lo, L.lo * R.hi, L.hi * R.lo, L.hi * R.hi];
+    const lo = ps.reduce((a, b) => (a < b ? a : b));
+    const hi = ps.reduce((a, b) => (a > b ? a : b));
+    if (!inInt32(lo, hi)) {
+      if (isConst) {
+        checks.push('0');
+      } else {
+        checks.push(
+          `(((${L.code}) == 0) || ((${R.code}) == 0)` +
+          ` || (((${R.code}) > 0) && ((${L.code}) <= ${C_INT_MAX} / (${R.code})) && ((${L.code}) >= ${C_INT_MIN} / (${R.code})))` +
+          ` || (((${R.code}) == -1) && ((${L.code}) > ${C_INT_MIN}))` +
+          ` || (((${R.code}) < -1) && ((${L.code}) >= ${C_INT_MAX} / (${R.code})) && ((${L.code}) <= ${C_INT_MIN} / (${R.code}))))`
+        );
+      }
+    }
+    return { code, lo, hi, checks };
+  }
+  if (op === '/' || op === '%') {
+    if (R.lo <= 0n && R.hi >= 0n) {
+      checks.push(isConst && R.lo === 0n ? '0' : `((${R.code}) != 0)`);
+    }
+    if (L.lo <= INT32_MIN && R.lo <= -1n && R.hi >= -1n) {
+      checks.push(isConst && L.lo === INT32_MIN && R.lo === -1n ? '0' : `!(((${L.code}) == ${C_INT_MIN}) && ((${R.code}) == -1))`);
+    }
+    if (isConst && R.lo !== 0n && !(L.lo === INT32_MIN && R.lo === -1n)) {
+      const val = op === '/' ? L.lo / R.lo : L.lo % R.lo;
+      return { code, lo: val, hi: val, checks };
+    }
+    return { code, lo: INT32_MIN, hi: INT32_MAX, checks };
+  }
+  return { code, lo: 0n, hi: 1n, checks };
+}
+
 /**
- * Parse an expression. `resolve(name, quoted)` returns the Promela text for a
- * name, or null if it is unknown. Returns the Promela text; throws on errors.
+ * Parse an expression and track 32-bit integer bounds and overflow/div-by-zero
+ * safety checks. Returns { promela, lo, hi, checks }.
  */
-export function parseExpr(text, resolve) {
+export function parseExprInfo(text, resolve, vars = null) {
   const toks = tokenize(text);
   let i = 0;
   const peek = () => toks[i];
   const atom = () => {
     const t = toks[i++];
     if (!t) throw new Error('the expression ends too early');
-    if (t.num !== undefined) return String(t.num);
+    if (t.num !== undefined) {
+      const checks = inInt32(t.big, t.big) ? [] : ['0'];
+      return { code: checks.length ? '0' : t.raw, lo: t.big, hi: t.big, checks };
+    }
     if (t.op === '(') {
       const e = expr(0);
       if (toks[i++]?.op !== ')') throw new Error('missing ")"');
-      return `(${e})`;
+      return { code: `(${e.code})`, lo: e.lo, hi: e.hi, checks: e.checks };
     }
     if (t.op === '!') {
       const a = atom();
-      return a.startsWith('!') ? `!(${a})` : `!${a}`;
+      const code = a.code.startsWith('!') ? `!(${a.code})` : `!${a.code}`;
+      return { code, lo: 0n, hi: 1n, checks: a.checks };
     }
     if (t.op === '+') return atom();
     if (t.op === '-') {
       const a = atom();
-      return a.startsWith('-') ? `-(${a})` : `-${a}`;
+      const lo = -a.hi, hi = -a.lo;
+      const checks = [...a.checks];
+      if (!inInt32(lo, hi)) {
+        if (a.lo === a.hi) checks.push('0');
+        else checks.push(`((${a.code}) > ${C_INT_MIN})`);
+      }
+      const code = a.code.startsWith('-') ? `-(${a.code})` : `-${a.code}`;
+      return { code, lo, hi, checks };
     }
     if (t.name !== undefined) {
-      if (!t.quoted && /^(true|false)$/i.test(t.name)) return /^true$/i.test(t.name) ? '1' : '0';
+      if (!t.quoted && /^(true|false)$/i.test(t.name)) {
+        const b = /^true$/i.test(t.name) ? 1n : 0n;
+        return { code: String(b), lo: b, hi: b, checks: [] };
+      }
       const prevOp = toks[i - 2]?.op, nextOp = toks[i]?.op;
       const inComparison = Boolean((prevOp && BINARY[prevOp] >= 3) || (nextOp && BINARY[nextOp] >= 3));
       const r = resolve(t.name, !!t.quoted, { inComparison });
       if (r === null || r === undefined) throw new Error(`"${t.name}" is not a variable, value or state`);
-      return r;
+      if (!t.quoted && vars?.has(t.name)) {
+        const v = vars.get(t.name);
+        return { code: r, lo: BigInt(v.lo), hi: BigInt(v.hi), checks: [] };
+      }
+      if (/^-?\d+$/.test(r)) {
+        const b = BigInt(r);
+        return { code: r, lo: b, hi: b, checks: [] };
+      }
+      if (r.startsWith('(')) return { code: r, lo: 0n, hi: 1n, checks: [] };
+      return { code: r, lo: INT32_MIN, hi: INT32_MAX, checks: [] };
     }
     throw new Error(`unexpected "${t.op}"`);
   };
@@ -175,19 +266,27 @@ export function parseExpr(text, resolve) {
       if (!p || p <= min) break;
       i++;
       const right = expr(p);
-      left = `${left} ${t.op === '=' ? '==' : t.op} ${right}`;
+      left = combineArith(t.op, left, right);
     }
     return left;
   };
   if (!toks.length) throw new Error('empty expression');
   const out = expr(0);
   if (i < toks.length) throw new Error(`unexpected "${toks[i].op ?? toks[i].name ?? toks[i].num}"`);
-  return `(${out})`;
+  return { promela: `(${out.code})`, lo: out.lo, hi: out.hi, checks: [...new Set(out.checks)] };
+}
+
+/**
+ * Parse an expression. `resolve(name, quoted)` returns the Promela text for a
+ * name, or null if it is unknown. Returns the Promela text; throws on errors.
+ */
+export function parseExpr(text, resolve) {
+  return parseExprInfo(text, resolve).promela;
 }
 
 /**
  * Parse an action list ("x = 1, y++; z += 2"). `vars` maps a name to its
- * variable. Returns [{ v, promela }]; throws on errors.
+ * variable. Returns [{ v, promela, safeChecks }]; throws on errors.
  */
 export function parseActions(text, vars, resolve) {
   return splitActions(text).map((p) => parseAction(p, vars, resolve));
@@ -210,7 +309,7 @@ export function splitActions(text) {
   return parts;
 }
 
-/** Parse one assignment ("x = 1", "y++"). Returns { v, promela }; throws on errors. */
+/** Parse one assignment ("x = 1", "y++"). Returns { v, promela, safeChecks }; throws on errors. */
 export function parseAction(p, vars, resolve) {
   const m = /^([A-Za-z_]\w*)\s*(\+\+|--|\+=|-=|:=|=)\s*(.*)$/.exec(p);
   if (!m) throw new Error(`"${p}" is not an assignment`);
@@ -220,18 +319,28 @@ export function parseAction(p, vars, resolve) {
   if (m[2] === '++' || m[2] === '--') {
     if (m[3].trim()) throw new Error(`unexpected "${m[3].trim()}" after ${m[2]}`);
     if (v.type === 'bool') throw new Error(`"${v.name}" is bool; assign true or false instead of ${m[2]}`);
-    return { v, promela: `${target} = ${target} ${m[2][0]} 1` };
+    const safeChecks = [];
+    if (m[2] === '++' && BigInt(v.hi) + 1n > INT32_MAX) safeChecks.push(`(${target} < ${C_INT_MAX})`);
+    if (m[2] === '--' && BigInt(v.lo) - 1n < INT32_MIN) safeChecks.push(`(${target} > ${C_INT_MIN})`);
+    return { v, promela: `${target} = ${target} ${m[2][0]} 1`, safeChecks };
   }
   const rhsResolve = v.type === 'enum'
     ? (name, quoted, ctx) => resolve(name, quoted, { ...ctx, inComparison: true })
     : resolve;
-  const rhs = parseExpr(m[3], rhsResolve);
+  const info = parseExprInfo(m[3], rhsResolve, vars);
+  const rhs = info.promela;
+  const safeChecks = [...info.checks];
   if (m[2] === '+=' || m[2] === '-=') {
     if (v.type === 'bool') throw new Error(`"${v.name}" is bool; assign true or false instead of ${m[2]}`);
-    return { v, promela: `${target} = ${target} ${m[2][0]} ${rhs}` };
+    const combined = combineArith(
+      m[2][0],
+      { code: target, lo: BigInt(v.lo), hi: BigInt(v.hi), checks: [] },
+      { code: rhs, lo: info.lo, hi: info.hi, checks: safeChecks },
+    );
+    return { v, promela: `${target} = ${target} ${m[2][0]} ${rhs}`, safeChecks: [...new Set(combined.checks)] };
   }
   if (v.type === 'bool' && rhs !== '(0)' && rhs !== '(1)') {
-    return { v, promela: `${target} = ((${rhs}) != 0)` };
+    return { v, promela: `${target} = ((${rhs}) != 0)`, safeChecks };
   }
-  return { v, promela: `${target} = ${rhs}` };
+  return { v, promela: `${target} = ${rhs}`, safeChecks };
 }

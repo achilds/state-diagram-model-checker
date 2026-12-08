@@ -52,11 +52,13 @@ export async function verify(model, deps, emit) {
     return parseTrail(r.out, model);
   };
   const stats = (info) => ({ states: info.statesStored, transitions: info.transitions });
-  const incompleteNote = (info) =>
-    info.depthExceeded ? ' Search depth limit was hit, so the search is incomplete.' : '';
+  const incompleteReason = (info) => {
+    if (info.depthExceeded) return 'Search depth limit was hit, so the search is incomplete.';
+    if (info.incomplete) return 'Spin did not complete the state-space search.';
+    return '';
+  };
   // range asserts read "((v_x>=lo)&&(v_x<=hi))" (with "-(n)" for negative
-  // bounds) in Spin's output; Spin also compiles simple [] properties into
-  // asserts, so match the normalized assertion text
+  // bounds) in Spin's output
   const fmtBound = (n) => (n < 0 ? `-(${-n})` : String(n));
   const rangeVar = (text) => {
     const s = (text || '').replace(/\s+/g, '');
@@ -64,7 +66,7 @@ export async function verify(model, deps, emit) {
       s.includes(`(v_${v.name}>=${fmtBound(v.lo)})&&(v_${v.name}<=${fmtBound(v.hi)})`) ||
       s.includes(`(v_${v.name}>=${v.lo})&&(v_${v.name}<=${v.hi})`)) || null;
   };
-  const ranged = model.vars.filter((v) => v.type !== 'bool' && model.transitions.some((t) => t.actions.some((a) => a.v === v)));
+  const ranged = model.rangedVars || model.vars.filter((v) => v.type !== 'bool' && model.transitions.some((t) => t.actions.some((a) => a.v === v)));
 
   // ---- safety: reachability, deadlocks, variable ranges --------------------------
   stage('Spin is generating the verifier…');
@@ -78,6 +80,7 @@ export async function verify(model, deps, emit) {
   {
     const { out, info } = runPan(safetyPan, ['-E', '-A', HASH_BITS, depth], safety.fs);
     if (!info.ran) throw new Error('The verifier did not run:\n' + out);
+    const reason = incompleteReason(info);
     const unreachedMoves = parseUnreached(out, model);
     const reached = new Set();
     for (const mv of model.moves) if (!unreachedMoves.has(mv)) mv.sets.forEach((s) => reached.add(s));
@@ -91,14 +94,15 @@ export async function verify(model, deps, emit) {
       parts.push(`${unreachable.length} of ${model.states.filter((s) => !s.synthetic).length} states can never be entered.`);
     }
     if (dead.length) parts.push(`${dead.length} transition${dead.length === 1 ? '' : 's'} out of reachable states can never be taken.`);
+    const baseSummary = parts.length
+      ? parts.join(' ')
+      : `All ${model.states.filter((s) => !s.synthetic).length} states can be entered${model.transitions.some((t) => t.guard) ? ' and every transition can be taken' : ''}.`;
     check({
       id: 'reach',
       kind: 'reach',
       title: 'Every state is reachable',
-      status: parts.length ? 'warn' : 'pass',
-      summary: parts.length
-        ? parts.join(' ')
-        : `All ${model.states.filter((s) => !s.synthetic).length} states can be entered${model.transitions.some((t) => t.guard) ? ' and every transition can be taken' : ''}.` + incompleteNote(info),
+      status: parts.length || reason ? 'warn' : 'pass',
+      summary: reason ? `${baseSummary} ${reason}` : baseSummary,
       unreachable: unreachable.map((s) => s.n),
       deadTransitions: dead.map((t) => t.id),
       stats: stats(info),
@@ -107,57 +111,107 @@ export async function verify(model, deps, emit) {
 
   stage('Checking for deadlocks…');
   {
-    const { info } = runPan(safetyPan, ['-e', `-c${MAX_TRAILS}`, HASH_BITS, depth], safety.fs);
-    const byEnd = new Map();
-    const byVar = new Map();
-    for (const file of info.trails) {
-      const m = /(\d+)\.trail$/.exec(file);
-      const trail = replay(safety.fs, file, m ? `-t${m[1]}` : '-t');
-      if (!trail.steps.length) continue;
-      const walked = walkTrace(model, trail.steps);
-      if (trail.assertLine === model.watchdogLine) {
+    // -A disables variable-range asserts so range errors cannot consume the
+    // -c50 trail budget or mask deadlocks (native invalid end states).
+    const { out, info } = runPan(safetyPan, ['-A', '-e', `-c${MAX_TRAILS}`, HASH_BITS, depth], safety.fs);
+    if (!info.ran) {
+      check({
+        id: 'deadlock',
+        kind: 'deadlock',
+        title: 'No deadlocks',
+        status: 'error',
+        summary: 'The verifier did not run: ' + out.split('\n')[0],
+        traces: [],
+        stats: stats(info),
+      });
+    } else {
+      const byEnd = new Map();
+      for (const file of info.trails) {
+        const m = /(\d+)\.trail$/.exec(file);
+        const trail = replay(safety.fs, file, m ? `-t${m[1]}` : '-t');
+        if (!trail.steps.length) continue;
+        const walked = walkTrace(model, trail.steps);
         const end = leafStates(walked[walked.length - 1].active);
         const key = end.map((s) => s.n).sort().join(',');
         const prev = byEnd.get(key);
         if (!prev || trail.steps.length < prev.steps.length) byEnd.set(key, { steps: trail.steps, end });
-      } else if (trail.assertLine !== null) {
-        const v = rangeVar(trail.assertText);
-        const key = v ? v.name : '?';
-        const prev = byVar.get(key);
-        if (!prev || trail.steps.length < prev.steps.length) byVar.set(key, { steps: trail.steps, v, vals: trail.steps[trail.steps.length - 1].vals });
       }
-    }
-    const traces = [...byEnd.values()].map(({ steps, end }) => ({
-      title: `Stuck in ${names(end)}`,
-      steps,
-      cycleAt: null,
-      end: end.map((s) => s.n),
-    }));
-    check({
-      id: 'deadlock',
-      kind: 'deadlock',
-      title: 'No deadlocks',
-      status: traces.length ? 'fail' : 'pass',
-      summary: traces.length
-        ? `${traces.length} way${traces.length === 1 ? '' : 's'} to get stuck where no transition can be taken and the machine is not in a final state.`
-        : 'The machine can always take a step, or has stopped in a final state.' + incompleteNote(info),
-      traces,
-      stats: stats(info),
-    });
-    if (ranged.length) {
-      const rtraces = [...byVar.values()].map(({ steps, v, vals }) => ({
-        title: v ? `${v.name} = ${vals[model.vars.indexOf(v)]}, outside ${v.lo}..${v.hi}` : 'A variable leaves its range',
+      const traces = [...byEnd.values()].map(({ steps, end }) => ({
+        title: `Stuck in ${names(end)}`,
         steps,
         cycleAt: null,
+        end: end.map((s) => s.n),
       }));
+      const reason = incompleteReason(info);
+      const capped = info.errors >= MAX_TRAILS ? ` (stopped after ${MAX_TRAILS} trails; more may exist)` : '';
+      const failed = traces.length > 0 || (info.errors || 0) > 0;
+      check({
+        id: 'deadlock',
+        kind: 'deadlock',
+        title: 'No deadlocks',
+        status: failed ? 'fail' : reason ? 'warn' : 'pass',
+        summary: traces.length
+          ? `${traces.length} way${traces.length === 1 ? '' : 's'} to get stuck where no transition can be taken and the machine is not in a final state.${capped}`
+          : failed
+            ? 'The machine can reach a deadlock.'
+            : reason
+              ? `Not proven: ${reason}`
+              : 'The machine can always take a step, or has stopped in a final state.',
+        traces,
+        stats: stats(info),
+      });
+    }
+  }
+
+  if (ranged.length) {
+    stage('Checking variable ranges…');
+    // -E disables invalid-end-state deadlocks so deadlocks cannot consume the
+    // -c50 trail budget or mask variable range / overflow violations.
+    const { out, info } = runPan(safetyPan, ['-E', '-e', `-c${MAX_TRAILS}`, HASH_BITS, depth], safety.fs);
+    if (!info.ran) {
       check({
         id: 'range',
         kind: 'range',
         title: 'Variables stay in range',
-        status: rtraces.length ? 'fail' : 'pass',
-        summary: rtraces.length
-          ? `An action can set ${rtraces.length === 1 ? 'a variable' : 'variables'} outside the range declared with @var.`
-          : `${ranged.map((v) => `${v.name} stays within ${v.lo}..${v.hi}`).join('; ')}.` + incompleteNote(info),
+        status: 'error',
+        summary: 'The verifier did not run: ' + out.split('\n')[0],
+        traces: [],
+        stats: stats(info),
+      });
+    } else {
+      const byVar = new Map();
+      for (const file of info.trails) {
+        const m = /(\d+)\.trail$/.exec(file);
+        const trail = replay(safety.fs, file, m ? `-t${m[1]}` : '-t');
+        if (!trail.steps.length) continue;
+        const v = rangeVar(trail.assertText);
+        const key = v ? v.name : '?';
+        const prev = byVar.get(key);
+        if (!prev || trail.steps.length < prev.steps.length) {
+          byVar.set(key, { steps: trail.steps, v, vals: trail.steps[trail.steps.length - 1].vals });
+        }
+      }
+      const rtraces = [...byVar.values()].map(({ steps, v, vals }) => {
+        if (!v) return { title: 'An action overflows or divides by zero', steps, cycleAt: null };
+        const val = vals[model.vars.indexOf(v)];
+        const title = val < v.lo || val > v.hi
+          ? `${v.name} = ${val}, outside ${v.lo}..${v.hi}`
+          : `${v.name} overflows 32-bit integer (outside ${v.lo}..${v.hi})`;
+        return { title, steps, cycleAt: null };
+      });
+      const reason = incompleteReason(info);
+      const capped = info.errors >= MAX_TRAILS ? ` (stopped after ${MAX_TRAILS} trails; more may exist)` : '';
+      const failed = rtraces.length > 0 || (info.errors || 0) > 0;
+      check({
+        id: 'range',
+        kind: 'range',
+        title: 'Variables stay in range',
+        status: failed ? 'fail' : reason ? 'warn' : 'pass',
+        summary: failed
+          ? `An action can set ${rtraces.length === 1 ? 'a variable' : 'variables'} outside the range declared with @var.${capped}`
+          : reason
+            ? `Not proven: ${reason}`
+            : `${ranged.map((v) => `${v.name} stays within ${v.lo}..${v.hi}`).join('; ')}.`,
         traces: rtraces,
         stats: stats(info),
       });
@@ -201,9 +255,10 @@ export async function verify(model, deps, emit) {
       continue;
     }
     if (!info.errors) {
+      const reason = incompleteReason(info);
       check(propCheck(p, {
-        status: 'pass',
-        summary: 'Holds on every execution.' + incompleteNote(info),
+        status: reason ? 'warn' : 'pass',
+        summary: reason ? `Not proven: ${reason}` : 'Holds on every execution.',
         stats: stats(info),
       }));
       continue;
@@ -214,7 +269,13 @@ export async function verify(model, deps, emit) {
       trail = replay(live.fs, file, '-t');
       traces.push({ title: 'Counterexample', steps: trail.steps, cycleAt: trail.cycleAt });
     }
-    const outOfRange = info.messages.some((m) => /assertion violated/.test(m) && rangeVar(m));
+    // Only assertions originating in model.pml (not Spin's _spin_nvr.tmp claim)
+    // represent @var range or arithmetic-overflow violations.
+    const outOfRange = Boolean(
+      trail &&
+      trail.assertLine !== null &&
+      (rangeVar(trail.assertText) || /!m_oob/.test((trail.assertText || '').replace(/\s+/g, ''))),
+    );
     check(propCheck(p, {
       status: outOfRange ? 'error' : 'fail',
       summary: outOfRange
