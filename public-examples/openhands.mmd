@@ -1,0 +1,57 @@
+stateDiagram-v2
+    %% OpenHands / Agent Canvas (github.com/OpenHands/OpenHands) - human workflow, read from the source.
+    %% Repo: https://github.com/OpenHands/OpenHands  (the All-Hands-AI/OpenHands URL redirects here)
+    %% Source: README.md (install options 1-4, "All services started", the /alive health check,
+    %%         OH_CONVERSATION_RUNTIME=docker multi-sandbox mode),
+    %%         bin/agent-canvas.mjs (agent-canvas, --frontend-only, --backend-only, --port, --public, --host),
+    %%         src/routes/*.tsx (launch, conversation, projects, automations-list, automation-setup-new,
+    %%         settings: llm / mcp / secrets / skills / agent-profiles / runtime, extensions-hub),
+    %%         src/types/agent-server/core/base/common.ts -> enum ExecutionStatus
+    %%         (idle | running | paused | waiting_for_confirmation | finished | error | stuck),
+    %%         src/utils/status.ts (isExecutionActive, canStopRuntime, isExecutionPaused, isExecutionErrored).
+    %% @var ready: bool
+    %% @var convos: 0..3
+    %% @var approvals: 0..3
+    [*] --> NotInstalled
+    NotInstalled --> Installed : npm i -g @openhands/agent-canvas
+    NotInstalled --> Installed : docker pull ghcr.io/openhands/agent-canvas
+    NotInstalled --> Installed : git clone + npm ci
+    Installed --> StackStarting : agent-canvas / docker run -p 127.0.0.1:8000:8000
+    StackStarting --> StackStarting : wait for "All services started"
+    StackStarting --> CanvasOpen : UI answers /alive on :8000
+    StackStarting --> StackStopped : entrypoint gives up (30s with no /alive)
+    CanvasOpen --> Setup : first-time setup
+    CanvasOpen --> Ready : already configured / ready = true
+    Setup --> Ready : choose agent + backend + LLM / ready = true
+    Ready --> ConversationOpen : New Conversation on a project
+    ConversationOpen --> AgentStarting : send prompt [convos < 3] / convos++
+    ConversationOpen --> Ready : close conversation
+    AgentStarting --> AgentRunning : sandbox ready
+    AgentStarting --> Errored : sandbox failed
+    AgentRunning --> AwaitingConfirmation : agent asks to confirm (waiting_for_confirmation)
+    AwaitingConfirmation --> AgentRunning : approve [approvals < 3] / approvals++
+    AwaitingConfirmation --> ConversationOpen : deny and stop
+    AgentRunning --> Reviewing : turn finished
+    AgentRunning --> Paused : pause conversation
+    AgentRunning --> Errored : runtime error (error | stuck)
+    AgentRunning --> StackStopped : stop stack
+    Paused --> AgentRunning : resume
+    Errored --> AgentRunning : retry
+    Reviewing --> RunFinished : changes reviewed
+    Reviewing --> ConversationOpen : follow-up in same conversation
+    RunFinished --> ConversationOpen : new conversation [convos < 3] / convos++
+    RunFinished --> Ready : back to canvas
+    Ready --> Managing : settings (llm / mcp / secrets / skills)
+    Managing --> Ready : back to canvas
+    Ready --> Automating : create automation (schedule / webhook)
+    Automating --> Ready : back to canvas
+    Automating --> AgentRunning : scheduled or webhook run fires
+    Ready --> Backends : manage / add backend
+    Backends --> Ready : switch active backend
+    CanvasOpen --> StackStopped : stop stack
+    Ready --> StackStopped : stop stack
+    StackStopped --> [*]
+
+    %% @ltl work_needs_setup: [] (AgentRunning -> ready)
+    %% @ltl confirm_needs_setup: [] (AwaitingConfirmation -> ready)
+    %% @ltl never_running_when_stopped: [] !(AgentRunning && StackStopped)

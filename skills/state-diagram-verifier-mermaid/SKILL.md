@@ -167,6 +167,11 @@ anywhere (GitHub, GitLab, docs sites).
 | Mutex or lock | A shared bool, plus `[] !(A_crit && B_crit)` |
 | Cancel from many steps | A composite exit with an event |
 | `DONE` / `FAILED` / `CLOSED` | `--> [*]` |
+| A CLI/tool's human workflow | State = the phase the person is in; event = the command they run; guard = a precondition |
+
+When the thing being modelled is a *workflow* — how a human drives a CLI or tool
+— rather than a state field, make each phase a state and each command the event.
+Leave the tool's internal machinery out unless asked.
 
 Model what the code **does**, not what its comments claim. When the code is
 unclear, model the most permissive behaviour and say so.
@@ -291,6 +296,8 @@ Things to know:
 - [ ] Properties use state **ids**, and every comparison under `[]`/`<>` is bracketed.
 - [ ] No arrow crosses from inside a region to outside it.
 - [ ] The link was made from exactly the source you show.
+- [ ] After any edit — including adding a provenance comment — the `#src=` link
+      was regenerated and the link encodes the exact bytes.
 
 More detail: https://achilds.github.io/state-diagram-model-checker/docs/mermaid.html
 and https://achilds.github.io/state-diagram-model-checker/docs/annotations.html
